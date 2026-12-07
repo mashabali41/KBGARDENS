@@ -1,0 +1,17 @@
+{
+  "name": "kb-gardens-functions",
+  "description": "Firebase Cloud Functions for KB Gardens (Khuda Bakhsh Housing Project)",
+  "engines": {
+    "node": "20"
+  },
+  "main": "index.js",
+  "scripts": {
+    "lint": "echo \"No linter configured\"",
+    "serve": "firebase emulators:start --only functions,firestore,auth",
+    "deploy": "firebase deploy --only functions,firestore:rules"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.1",
+    "firebase-functions": "^6.1.0"
+  }
+}

@@ -1,0 +1,70 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="120dp"
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+
+    <!-- Deep green circular emblem background -->
+    <path
+        android:fillColor="#0F5132"
+        android:pathData="M60,6A54,54 0,1 1,59.99 6Z" />
+
+    <!-- Gold outer ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M60,6A54,54 0,1 1,59.99 6Z"
+        android:strokeWidth="4.5"
+        android:strokeColor="#E0B341" />
+
+    <!-- Subtle inner accent ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M60,12A48,48 0,1 1,59.99 12Z"
+        android:strokeWidth="1"
+        android:strokeColor="#40F6E7B4" />
+
+    <!-- Overarching leaf sheltering the house -->
+    <path
+        android:fillColor="#2E9E5B"
+        android:pathData="M26,52 C29,28 54,19 86,25 C79,41 64,49 46,49 C37,49 31,50 26,52 Z" />
+
+    <!-- Leaf central vein in gold -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M29,50 C42,38 61,30 81,27"
+        android:strokeWidth="2"
+        android:strokeColor="#E0B341"
+        android:strokeLineCap="round" />
+
+    <!-- House pitched roof in gold -->
+    <path
+        android:fillColor="#E0B341"
+        android:pathData="M60,44 L31,66 L37,66 L60,49 L83,66 L89,66 Z" />
+
+    <!-- House body in cream -->
+    <path
+        android:fillColor="#F6E7B4"
+        android:pathData="M39,65 L60,49 L81,65 L81,92 L39,92 Z" />
+
+    <!-- Doorway cutout in deep green -->
+    <path
+        android:fillColor="#0F5132"
+        android:pathData="M54,74 L66,74 L66,92 L54,92 Z" />
+
+    <!-- Left and right windows in deep green -->
+    <path
+        android:fillColor="#0F5132"
+        android:pathData="M44,69 L50,69 L50,76 L44,76 Z" />
+    <path
+        android:fillColor="#0F5132"
+        android:pathData="M70,69 L76,69 L76,76 L70,76 Z" />
+
+    <!-- Ground baseline beneath house -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M32,92 L88,92"
+        android:strokeWidth="2.5"
+        android:strokeColor="#E0B341"
+        android:strokeLineCap="round" />
+
+</vector>

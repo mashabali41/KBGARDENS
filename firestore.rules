@@ -1,0 +1,123 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDocExists() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.role == 'admin' ||
+        (userDocExists() &&
+          currentUserDoc().data.role == 'admin' &&
+          currentUserDoc().data.active == true)
+      );
+    }
+
+    function isActiveResident() {
+      return userDocExists() &&
+        currentUserDoc().data.role == 'resident' &&
+        currentUserDoc().data.active == true;
+    }
+
+    function matchesResidentPlot(plotId) {
+      return isActiveResident() &&
+        currentUserDoc().data.plotId != null &&
+        currentUserDoc().data.plotId == plotId;
+    }
+
+    // Public single-document read so the app can check on launch whether the
+    // initial admin has been provisioned. Clients can never list or modify it.
+    match /appConfig/bootstrap {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // User profiles:
+    // - Self-registration and client-side role creation are blocked (`allow create: if false`).
+    //   All user documents (first admin and admin-provisioned residents) are created server-side
+    //   via Cloud Functions using the Firebase Admin SDK.
+    // - Signed-in users may read their own document; admins may read all user documents.
+    // - Users updating their own document cannot modify role, uid, email, plotId, active, or createdAt.
+    // - Admins may update resident profiles only and can never grant or alter the admin role.
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if false;
+      allow update: if isSignedIn() && (
+        (
+          request.auth.uid == userId &&
+          !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['role', 'uid', 'email', 'plotId', 'active', 'createdAt'])
+        ) || (
+          isAdmin() &&
+          resource.data.role == 'resident' &&
+          request.resource.data.role == 'resident'
+        )
+      );
+      allow delete: if false;
+    }
+
+    // Plots: Admins manage all plots; residents can read their assigned plot.
+    match /plots/{plotId} {
+      allow read: if isAdmin() || matchesResidentPlot(plotId);
+      allow write: if isAdmin();
+    }
+
+    // Bills: Only admins write bills; residents are restricted to bills matching their plotId.
+    match /bills/{billId} {
+      allow read: if isAdmin() || matchesResidentPlot(resource.data.plotId);
+      allow write: if isAdmin();
+    }
+
+    // Payments: Residents can read/create PENDING payments for their own plotId; admins review.
+    match /payments/{paymentId} {
+      allow read: if isAdmin() || matchesResidentPlot(resource.data.plotId);
+      allow create: if matchesResidentPlot(request.resource.data.plotId) &&
+        request.resource.data.residentUid == request.auth.uid &&
+        request.resource.data.status == 'PENDING';
+      allow update, delete: if isAdmin();
+    }
+
+    // Complaints: Residents can read/create OPEN complaints for their own plotId; admins manage status.
+    match /complaints/{complaintId} {
+      allow read: if isAdmin() || matchesResidentPlot(resource.data.plotId);
+      allow create: if matchesResidentPlot(request.resource.data.plotId) &&
+        request.resource.data.residentUid == request.auth.uid &&
+        request.resource.data.status == 'OPEN';
+      allow update, delete: if isAdmin();
+    }
+
+    // Society notices, listings, streets, and amenities: signed-in read, admin-only write.
+    match /announcements/{announcementId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /listings/{listingId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /streets/{streetId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /amenities/{amenityId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+  }
+}

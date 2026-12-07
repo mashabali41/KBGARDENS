@@ -1,0 +1,6 @@
+<resources>
+    <!-- Base Compose host theme -->
+    <style name="Theme.KBGARDENS" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/kb_deep_green</item>
+    </style>
+</resources>

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "110393313634",
+    "project_id": "kb-gardens-488a6",
+    "storage_bucket": "kb-gardens-488a6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:110393313634:android:671fe1c2bc08cb53fe043b",
+        "android_client_info": {
+          "package_name": "com.kbgardens"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCJ4Uu5lgjeuy0xDSutkSKITW3OIcmHau4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
