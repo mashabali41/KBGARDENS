@@ -10,10 +10,15 @@ public class Announcement {
     public static final String CATEGORY_SECURITY = "SECURITY";
     public static final String CATEGORY_EVENT = "EVENT";
 
+    public static final String PRIORITY_NORMAL = "NORMAL";
+    public static final String PRIORITY_IMPORTANT = "IMPORTANT";
+    public static final String PRIORITY_URGENT = "URGENT";
+
     private String id;
     private String title;
     private String body;
     private String category;
+    private String priority;
     private boolean pinned;
     private String authorUid;
     private String authorName;
@@ -28,6 +33,7 @@ public class Announcement {
             String title,
             String body,
             String category,
+            String priority,
             boolean pinned,
             String authorUid,
             String authorName,
@@ -37,6 +43,7 @@ public class Announcement {
         this.title = title;
         this.body = body;
         this.category = category;
+        this.priority = priority;
         this.pinned = pinned;
         this.authorUid = authorUid;
         this.authorName = authorName;
@@ -73,6 +80,14 @@ public class Announcement {
 
     public void setCategory(String category) {
         this.category = category;
+    }
+
+    public String getPriority() {
+        return priority;
+    }
+
+    public void setPriority(String priority) {
+        this.priority = priority;
     }
 
     public boolean isPinned() {

@@ -14,19 +14,47 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.functions.FirebaseFunctions;
 import com.google.firebase.functions.FirebaseFunctionsException;
 import com.google.firebase.functions.HttpsCallableResult;
+import com.google.firebase.messaging.FirebaseMessaging;
+import com.kbgardens.BuildConfig;
 import com.kbgardens.data.model.User;
 
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Java repository handling Firebase Authentication, first-admin server-side
- * provisioning via Cloud Functions, and user profile resolution.
+ * Java repository handling Firebase Authentication, password resets,
+ * profile resolution, and debug-only initial admin setup.
  */
 public class AuthRepository {
 
     private static final String FN_GET_ADMIN_SETUP_STATUS = "getAdminSetupStatus";
     private static final String FN_INITIALIZE_FIRST_ADMIN = "initializeFirstAdmin";
+
+    /**
+     * Exception raised when Firebase Auth succeeds but no {@code users/{uid}}
+     * profile document exists in Cloud Firestore.
+     */
+    public static class MissingUserProfileException extends IllegalStateException {
+        private final String uid;
+        @Nullable
+        private final String email;
+
+        public MissingUserProfileException(@NonNull String uid, @Nullable String email) {
+            super("No society profile exists in Firestore for this account.");
+            this.uid = uid;
+            this.email = email;
+        }
+
+        @NonNull
+        public String getUid() {
+            return uid;
+        }
+
+        @Nullable
+        public String getEmail() {
+            return email;
+        }
+    }
 
     private final FirestoreRepository firestoreRepository;
 
@@ -106,7 +134,6 @@ public class AuthRepository {
                                     Exception ex = fnTask.getException();
                                     if (ex instanceof FirebaseFunctionsException
                                             && ((FirebaseFunctionsException) ex).getCode() == FirebaseFunctionsException.Code.NOT_FOUND) {
-                                        // Bootstrap doc does not exist and status function is not deployed yet.
                                         return Tasks.forResult(false);
                                     }
                                     return Tasks.forException(ex != null ? ex : new IllegalStateException("Unable to verify admin setup status."));
@@ -135,7 +162,8 @@ public class AuthRepository {
     }
 
     /**
-     * Signs in an existing resident or admin and loads their verified Firestore profile.
+     * Signs in an existing resident or admin and loads their {@code users/{uid}} profile.
+     * Throws {@link MissingUserProfileException} if the Auth user has no Firestore profile.
      */
     @NonNull
     public Task<User> signIn(@NonNull String email, @NonNull String password) {
@@ -160,8 +188,12 @@ public class AuthRepository {
                                 }
                                 User user = profileTask.getResult();
                                 if (user == null) {
-                                    getAuth().signOut();
-                                    return Tasks.forException(new IllegalStateException("No society profile found for this account. Contact administration."));
+                                    return Tasks.forException(
+                                            new MissingUserProfileException(
+                                                    firebaseUser.getUid(),
+                                                    firebaseUser.getEmail()
+                                            )
+                                    );
                                 }
                                 if (!user.isActive()) {
                                     getAuth().signOut();
@@ -173,20 +205,31 @@ public class AuthRepository {
     }
 
     /**
-     * Registers the first administrator via Firebase Authentication and securely
-     * assigns the {@code admin} role + Firestore profile through the server-side
-     * {@code initializeFirstAdmin} Cloud Function.
-     *
-     * <p>The client never sends a {@code role} field; the Cloud Function enforces
-     * single-admin creation inside a Firestore transaction and sets custom claims
-     * via the Firebase Admin SDK.
+     * Sends a Firebase password reset email to the given address.
      */
     @NonNull
-    public Task<User> registerFirstAdmin(
+    public Task<Void> sendPasswordResetEmail(@NonNull String email) {
+        return getAuth().sendPasswordResetEmail(email.trim());
+    }
+
+    /**
+     * Temporary debug-only helper that creates the first admin account using
+     * Firebase Auth and writes {@code users/{uid}} with {@code role: "admin"}.
+     *
+     * <p>Tries the {@code initializeFirstAdmin} Cloud Function first when deployed;
+     * if the function is not deployed ({@code NOT_FOUND}), falls back to writing the
+     * {@code users/{uid}} document directly in debug builds.
+     */
+    @NonNull
+    public Task<User> createDebugFirstAdmin(
             @NonNull String name,
             @NonNull String email,
             @NonNull String password
     ) {
+        if (!BuildConfig.DEBUG) {
+            return Tasks.forException(new SecurityException("First-time debug admin setup is disabled in release builds."));
+        }
+
         String trimmedName = name.trim();
         String trimmedEmail = email.trim();
 
@@ -210,34 +253,63 @@ public class AuthRepository {
                             .getHttpsCallable(FN_INITIALIZE_FIRST_ADMIN)
                             .call(payload)
                             .continueWithTask(fnTask -> {
-                                if (!fnTask.isSuccessful()) {
-                                    Exception fnException = fnTask.getException();
-                                    // Clean up the newly created Auth account if server-side bootstrap rejects it.
-                                    return firebaseUser.delete()
-                                            .continueWithTask(ignored -> {
-                                                getAuth().signOut();
-                                                return Tasks.forException(fnException != null
-                                                        ? fnException
-                                                        : new IllegalStateException("Failed to assign admin role on server."));
+                                if (fnTask.isSuccessful()) {
+                                    return firebaseUser.getIdToken(true)
+                                            .continueWithTask(tokenTask ->
+                                                    firestoreRepository.getUserProfile(firebaseUser.getUid())
+                                                            .continueWith(profileTask -> {
+                                                                if (profileTask.isSuccessful() && profileTask.getResult() != null) {
+                                                                    return profileTask.getResult();
+                                                                }
+                                                                return buildUserFromCallableResult(
+                                                                        fnTask.getResult(),
+                                                                        firebaseUser.getUid(),
+                                                                        trimmedName,
+                                                                        trimmedEmail
+                                                                );
+                                                            })
+                                            );
+                                }
+
+                                Exception fnException = fnTask.getException();
+                                boolean functionNotDeployed = fnException instanceof FirebaseFunctionsException
+                                        && ((FirebaseFunctionsException) fnException).getCode() == FirebaseFunctionsException.Code.NOT_FOUND;
+
+                                if (functionNotDeployed) {
+                                    User adminUser = new User(
+                                            firebaseUser.getUid(),
+                                            trimmedName,
+                                            trimmedEmail,
+                                            null,
+                                            null,
+                                            User.ROLE_ADMIN,
+                                            null,
+                                            null,
+                                            true,
+                                            System.currentTimeMillis()
+                                    );
+                                    return firestoreRepository.saveUserProfile(adminUser)
+                                            .continueWithTask(saveTask -> {
+                                                if (!saveTask.isSuccessful()) {
+                                                    Exception saveEx = saveTask.getException();
+                                                    return firebaseUser.delete().continueWithTask(ignored -> {
+                                                        getAuth().signOut();
+                                                        return Tasks.forException(saveEx != null
+                                                                ? saveEx
+                                                                : new IllegalStateException("Failed to write admin profile to Firestore."));
+                                                    });
+                                                }
+                                                return Tasks.forResult(adminUser);
                                             });
                                 }
 
-                                // Force token refresh so the server-assigned `role: "admin"` custom claim is active immediately.
-                                return firebaseUser.getIdToken(true)
-                                        .continueWithTask(tokenTask ->
-                                                firestoreRepository.getUserProfile(firebaseUser.getUid())
-                                                        .continueWith(profileTask -> {
-                                                            if (profileTask.isSuccessful() && profileTask.getResult() != null) {
-                                                                return profileTask.getResult();
-                                                            }
-                                                            return buildUserFromCallableResult(
-                                                                    fnTask.getResult(),
-                                                                    firebaseUser.getUid(),
-                                                                    trimmedName,
-                                                                    trimmedEmail
-                                                            );
-                                                        })
-                                        );
+                                return firebaseUser.delete()
+                                        .continueWithTask(ignored -> {
+                                            getAuth().signOut();
+                                            return Tasks.forException(fnException != null
+                                                    ? fnException
+                                                    : new IllegalStateException("Failed to assign admin role on server."));
+                                        });
                             });
                 });
     }
@@ -282,6 +354,27 @@ public class AuthRepository {
                 true,
                 createdAt
         );
+    }
+
+    /**
+     * Fetches the device's current FCM token and stores it on {@code users/{uid}.fcmToken}.
+     */
+    @NonNull
+    public Task<Void> syncCurrentUserFcmToken() {
+        FirebaseUser currentUser = getCurrentFirebaseUser();
+        if (currentUser == null) {
+            return Tasks.forResult(null);
+        }
+        String uid = currentUser.getUid();
+        return FirebaseMessaging.getInstance()
+                .getToken()
+                .continueWithTask(tokenTask -> {
+                    if (!tokenTask.isSuccessful() || tokenTask.getResult() == null) {
+                        Exception ex = tokenTask.getException();
+                        return Tasks.forException(ex != null ? ex : new IllegalStateException("Unable to obtain FCM token."));
+                    }
+                    return firestoreRepository.updateUserFcmToken(uid, tokenTask.getResult());
+                });
     }
 
     public void signOut() {

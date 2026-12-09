@@ -1,5 +1,8 @@
 package com.kbgardens.data.model;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Resident complaint or service request tracked by society administration.
  */
@@ -8,10 +11,87 @@ public class Complaint {
     public static final String STATUS_OPEN = "OPEN";
     public static final String STATUS_IN_PROGRESS = "IN_PROGRESS";
     public static final String STATUS_RESOLVED = "RESOLVED";
-    public static final String STATUS_CLOSED = "CLOSED";
+
+    public static final String CATEGORY_WATER = "WATER";
+    public static final String CATEGORY_ELECTRICITY = "ELECTRICITY";
+    public static final String CATEGORY_GAS = "GAS";
+    public static final String CATEGORY_SEWERAGE = "SEWERAGE";
+    public static final String CATEGORY_SECURITY = "SECURITY";
+    public static final String CATEGORY_ROAD = "ROAD";
+    public static final String CATEGORY_OTHER = "OTHER";
+
+    /**
+     * Single entry in a complaint's {@code statusHistory} array stored in Firestore.
+     */
+    public static class StatusHistoryEntry {
+        private String status;
+        private String note;
+        private String updatedByUid;
+        private String updatedByName;
+        private long timestamp;
+
+        /** Required empty constructor for Firestore deserialization. */
+        public StatusHistoryEntry() {
+        }
+
+        public StatusHistoryEntry(
+                String status,
+                String note,
+                String updatedByUid,
+                String updatedByName,
+                long timestamp
+        ) {
+            this.status = status;
+            this.note = note;
+            this.updatedByUid = updatedByUid;
+            this.updatedByName = updatedByName;
+            this.timestamp = timestamp;
+        }
+
+        public String getStatus() {
+            return status;
+        }
+
+        public void setStatus(String status) {
+            this.status = status;
+        }
+
+        public String getNote() {
+            return note;
+        }
+
+        public void setNote(String note) {
+            this.note = note;
+        }
+
+        public String getUpdatedByUid() {
+            return updatedByUid;
+        }
+
+        public void setUpdatedByUid(String updatedByUid) {
+            this.updatedByUid = updatedByUid;
+        }
+
+        public String getUpdatedByName() {
+            return updatedByName;
+        }
+
+        public void setUpdatedByName(String updatedByName) {
+            this.updatedByName = updatedByName;
+        }
+
+        public long getTimestamp() {
+            return timestamp;
+        }
+
+        public void setTimestamp(long timestamp) {
+            this.timestamp = timestamp;
+        }
+    }
 
     private String id;
     private String plotId;
+    private String street;
     private String plotNumber;
     private String residentUid;
     private String residentName;
@@ -21,6 +101,7 @@ public class Complaint {
     private String photoUrl;
     private String status;
     private String adminRemarks;
+    private List<StatusHistoryEntry> statusHistory = new ArrayList<>();
     private long createdAt;
     private long updatedAt;
 
@@ -31,6 +112,7 @@ public class Complaint {
     public Complaint(
             String id,
             String plotId,
+            String street,
             String plotNumber,
             String residentUid,
             String residentName,
@@ -40,11 +122,13 @@ public class Complaint {
             String photoUrl,
             String status,
             String adminRemarks,
+            List<StatusHistoryEntry> statusHistory,
             long createdAt,
             long updatedAt
     ) {
         this.id = id;
         this.plotId = plotId;
+        this.street = street;
         this.plotNumber = plotNumber;
         this.residentUid = residentUid;
         this.residentName = residentName;
@@ -54,6 +138,7 @@ public class Complaint {
         this.photoUrl = photoUrl;
         this.status = status;
         this.adminRemarks = adminRemarks;
+        this.statusHistory = statusHistory != null ? statusHistory : new ArrayList<>();
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -72,6 +157,14 @@ public class Complaint {
 
     public void setPlotId(String plotId) {
         this.plotId = plotId;
+    }
+
+    public String getStreet() {
+        return street;
+    }
+
+    public void setStreet(String street) {
+        this.street = street;
     }
 
     public String getPlotNumber() {
@@ -144,6 +237,14 @@ public class Complaint {
 
     public void setAdminRemarks(String adminRemarks) {
         this.adminRemarks = adminRemarks;
+    }
+
+    public List<StatusHistoryEntry> getStatusHistory() {
+        return statusHistory;
+    }
+
+    public void setStatusHistory(List<StatusHistoryEntry> statusHistory) {
+        this.statusHistory = statusHistory != null ? statusHistory : new ArrayList<>();
     }
 
     public long getCreatedAt() {

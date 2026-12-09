@@ -43,3 +43,11 @@ val DarkOnSurfaceVariant = Color(0xFFC1C9C0)
 val DarkOutline = Color(0xFF8B938B)
 val DarkError = Color(0xFFFFB4AB)
 val DarkOnError = Color(0xFF690005)
+
+// Overdue / warning tones
+val WarningContainerLight = Color(0xFFFFEDD5)
+val OnWarningContainerLight = Color(0xFF9A3412)
+val WarningAccentLight = Color(0xFFD97706)
+val WarningContainerDark = Color(0xFF451A03)
+val OnWarningContainerDark = Color(0xFFFCD34D)
+val WarningAccentDark = Color(0xFFFBBF24)

@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.functions.FirebaseFunctionsException
+import com.kbgardens.BuildConfig
 import com.kbgardens.data.model.User
 import com.kbgardens.data.repo.AuthRepository
+import com.kbgardens.data.repo.FirestoreRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,13 +20,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 /**
- * Top-level session & bootstrap state resolved on app launch and after auth changes.
+ * Top-level session state resolved on app launch and after authentication actions.
  */
 sealed interface AppDestinationState {
     data object Checking : AppDestinationState
-    data object NeedsFirstAdminSetup : AppDestinationState
     data object NeedsLogin : AppDestinationState
     data class Authenticated(val user: User) : AppDestinationState
+    data class MissingUserProfile(
+        val uid: String,
+        val email: String?
+    ) : AppDestinationState
     data class SetupError(
         val message: String,
         val isConfigMissing: Boolean = false
@@ -32,27 +37,39 @@ sealed interface AppDestinationState {
 }
 
 /**
- * UI state holder for first-admin initialization, login, and role-based routing.
+ * UI state holder for authentication, forgot-password flow, debug-only first-admin
+ * setup, and automatic admin plot seeding.
  */
 data class AuthUiState(
     val destinationState: AppDestinationState = AppDestinationState.Checking,
     val loginEmail: String = "",
     val loginPassword: String = "",
+    val loginEmailError: String? = null,
+    val loginPasswordError: String? = null,
     val adminName: String = "",
     val adminEmail: String = "",
     val adminPassword: String = "",
     val adminConfirmPassword: String = "",
     val isSubmitting: Boolean = false,
-    val errorMessage: String? = null
+    val errorMessage: String? = null,
+    val showForgotPasswordDialog: Boolean = false,
+    val resetPasswordEmail: String = "",
+    val isSendingReset: Boolean = false,
+    val resetPasswordMessage: String? = null,
+    val resetPasswordError: String? = null,
+    val isSeedingPlots: Boolean = false,
+    val plotSeedStatus: String? = null
 )
 
 /**
- * ViewModel coordinating first-launch admin existence verification, secure
- * Cloud Function first-admin provisioning, Firebase Auth sign-in, and role routing.
+ * ViewModel managing Firebase Auth session persistence, role-based routing via
+ * {@code users/{uid}.role}, missing profile error handling, password reset emails,
+ * temporary debug admin creation, and St#1–St#11 plot seeding.
  */
 class AuthViewModel @JvmOverloads constructor(
     application: Application,
-    private val authRepository: AuthRepository = AuthRepository()
+    private val firestoreRepository: FirestoreRepository = FirestoreRepository(),
+    private val authRepository: AuthRepository = AuthRepository(firestoreRepository)
 ) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(AuthUiState())
@@ -63,8 +80,8 @@ class AuthViewModel @JvmOverloads constructor(
     }
 
     /**
-     * Checks Firebase configuration, existing authenticated session, and whether
-     * the initial administrator account already exists.
+     * Checks Firebase configuration and restores any persisted Firebase Auth session
+     * straight to the role's home screen or to a missing-profile error screen.
      */
     fun bootstrapSession(withSplashDelay: Boolean = false) {
         viewModelScope.launch {
@@ -76,14 +93,14 @@ class AuthViewModel @JvmOverloads constructor(
             }
 
             if (withSplashDelay) {
-                delay(1200L)
+                delay(1100L)
             }
 
             if (!authRepository.isFirebaseConfigured(getApplication())) {
                 _uiState.update {
                     it.copy(
                         destinationState = AppDestinationState.SetupError(
-                            message = "Firebase is not configured yet. Add app/google-services.json and deploy the Cloud Functions & Firestore rules (see README.md).",
+                            message = "Firebase is not configured yet. Add app/google-services.json (see README.md).",
                             isConfigMissing = true
                         )
                     )
@@ -93,27 +110,47 @@ class AuthViewModel @JvmOverloads constructor(
 
             try {
                 val currentUser = authRepository.currentFirebaseUser
-                if (currentUser != null) {
-                    val profile = authRepository.getCurrentUserProfile().await()
-                    if (profile != null && profile.isActive && isSupportedRole(profile.role)) {
-                        _uiState.update {
-                            it.copy(destinationState = AppDestinationState.Authenticated(profile))
-                        }
-                        return@launch
-                    } else {
-                        authRepository.signOut()
+                if (currentUser == null) {
+                    _uiState.update {
+                        it.copy(destinationState = AppDestinationState.NeedsLogin)
                     }
+                    return@launch
                 }
 
-                val adminExists = authRepository.checkAdminExists().await()
+                val profile = authRepository.getCurrentUserProfile().await()
+                if (profile == null) {
+                    _uiState.update {
+                        it.copy(
+                            destinationState = AppDestinationState.MissingUserProfile(
+                                uid = currentUser.uid,
+                                email = currentUser.email
+                            )
+                        )
+                    }
+                    return@launch
+                }
+
+                if (!profile.isActive || !isSupportedRole(profile.role)) {
+                    authRepository.signOut()
+                    _uiState.update {
+                        it.copy(
+                            destinationState = AppDestinationState.NeedsLogin,
+                            errorMessage = if (!profile.isActive) {
+                                "Your account is inactive. Contact society administration."
+                            } else {
+                                "Account role '${profile.role}' is invalid. Contact administration."
+                            }
+                        )
+                    }
+                    return@launch
+                }
+
                 _uiState.update {
-                    it.copy(
-                        destinationState = if (adminExists) {
-                            AppDestinationState.NeedsLogin
-                        } else {
-                            AppDestinationState.NeedsFirstAdminSetup
-                        }
-                    )
+                    it.copy(destinationState = AppDestinationState.Authenticated(profile))
+                }
+                syncFcmTokenBestEffort()
+                if (profile.role == User.ROLE_ADMIN) {
+                    seedPlotsIfNeeded()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -130,11 +167,15 @@ class AuthViewModel @JvmOverloads constructor(
     }
 
     fun onLoginEmailChanged(value: String) {
-        _uiState.update { it.copy(loginEmail = value, errorMessage = null) }
+        _uiState.update {
+            it.copy(loginEmail = value, loginEmailError = null, errorMessage = null)
+        }
     }
 
     fun onLoginPasswordChanged(value: String) {
-        _uiState.update { it.copy(loginPassword = value, errorMessage = null) }
+        _uiState.update {
+            it.copy(loginPassword = value, loginPasswordError = null, errorMessage = null)
+        }
     }
 
     fun onAdminNameChanged(value: String) {
@@ -154,64 +195,68 @@ class AuthViewModel @JvmOverloads constructor(
     }
 
     fun clearError() {
-        _uiState.update { it.copy(errorMessage = null) }
+        _uiState.update {
+            it.copy(errorMessage = null, loginEmailError = null, loginPasswordError = null)
+        }
+    }
+
+    fun openForgotPasswordDialog() {
+        _uiState.update {
+            it.copy(
+                showForgotPasswordDialog = true,
+                resetPasswordEmail = it.loginEmail.trim(),
+                resetPasswordMessage = null,
+                resetPasswordError = null
+            )
+        }
+    }
+
+    fun dismissForgotPasswordDialog() {
+        _uiState.update {
+            it.copy(
+                showForgotPasswordDialog = false,
+                isSendingReset = false,
+                resetPasswordMessage = null,
+                resetPasswordError = null
+            )
+        }
+    }
+
+    fun onResetPasswordEmailChanged(value: String) {
+        _uiState.update {
+            it.copy(resetPasswordEmail = value, resetPasswordError = null, resetPasswordMessage = null)
+        }
     }
 
     /**
-     * Creates the initial administrator in Firebase Auth and invokes the protected
-     * {@code initializeFirstAdmin} Cloud Function to assign the server-verified role.
+     * Sends a Firebase password reset email to the address entered in the Forgot Password dialog.
      */
-    fun registerFirstAdmin() {
-        val state = _uiState.value
-        val validationError = validateFirstAdminInput(
-            name = state.adminName,
-            email = state.adminEmail,
-            password = state.adminPassword,
-            confirmPassword = state.adminConfirmPassword
-        )
-        if (validationError != null) {
-            _uiState.update { it.copy(errorMessage = validationError) }
+    fun sendPasswordReset() {
+        val email = _uiState.value.resetPasswordEmail.trim()
+        if (!isValidEmail(email)) {
+            _uiState.update { it.copy(resetPasswordError = "Enter a valid email address.") }
             return
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
+            _uiState.update {
+                it.copy(isSendingReset = true, resetPasswordError = null, resetPasswordMessage = null)
+            }
             try {
-                val createdAdmin = authRepository.registerFirstAdmin(
-                    state.adminName,
-                    state.adminEmail,
-                    state.adminPassword
-                ).await()
-
+                authRepository.sendPasswordResetEmail(email).await()
                 _uiState.update {
                     it.copy(
-                        isSubmitting = false,
-                        adminPassword = "",
-                        adminConfirmPassword = "",
-                        destinationState = AppDestinationState.Authenticated(createdAdmin)
+                        isSendingReset = false,
+                        resetPasswordMessage = "Password reset link sent to $email. Check your inbox."
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val alreadyInitialized = e is FirebaseFunctionsException &&
-                    e.code == FirebaseFunctionsException.Code.ALREADY_EXISTS
-
                 _uiState.update {
                     it.copy(
-                        isSubmitting = false,
-                        adminPassword = "",
-                        adminConfirmPassword = "",
-                        destinationState = if (alreadyInitialized) {
-                            AppDestinationState.NeedsLogin
-                        } else {
-                            it.destinationState
-                        },
-                        errorMessage = if (alreadyInitialized) {
-                            "An initial Admin account already exists. Please sign in."
-                        } else {
-                            mapErrorMessage(e)
-                        }
+                        isSendingReset = false,
+                        resetPasswordError = mapErrorMessage(e)
                     )
                 }
             }
@@ -220,22 +265,35 @@ class AuthViewModel @JvmOverloads constructor(
 
     /**
      * Authenticates an existing Admin or Resident via Firebase Auth and routes
-     * according to {@code users/{uid}.role}.
+     * based on {@code users/{uid}.role}. Missing {@code users/{uid}} profiles
+     * transition to {@link AppDestinationState.MissingUserProfile}.
      */
     fun signIn() {
         val state = _uiState.value
         val trimmedEmail = state.loginEmail.trim()
-        if (!isValidEmail(trimmedEmail)) {
-            _uiState.update { it.copy(errorMessage = "Enter a valid email address.") }
-            return
-        }
-        if (state.loginPassword.isEmpty()) {
-            _uiState.update { it.copy(errorMessage = "Enter your password.") }
+        val emailError = if (!isValidEmail(trimmedEmail)) "Enter a valid email address." else null
+        val passwordError = if (state.loginPassword.isEmpty()) "Enter your password." else null
+
+        if (emailError != null || passwordError != null) {
+            _uiState.update {
+                it.copy(
+                    loginEmailError = emailError,
+                    loginPasswordError = passwordError,
+                    errorMessage = null
+                )
+            }
             return
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
+            _uiState.update {
+                it.copy(
+                    isSubmitting = true,
+                    errorMessage = null,
+                    loginEmailError = null,
+                    loginPasswordError = null
+                )
+            }
             try {
                 val user = authRepository.signIn(trimmedEmail, state.loginPassword).await()
                 if (!isSupportedRole(user.role)) {
@@ -257,8 +315,23 @@ class AuthViewModel @JvmOverloads constructor(
                         destinationState = AppDestinationState.Authenticated(user)
                     )
                 }
+                syncFcmTokenBestEffort()
+                if (user.role == User.ROLE_ADMIN) {
+                    seedPlotsIfNeeded()
+                }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: AuthRepository.MissingUserProfileException) {
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        loginPassword = "",
+                        destinationState = AppDestinationState.MissingUserProfile(
+                            uid = e.uid,
+                            email = e.email
+                        )
+                    )
+                }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -266,6 +339,110 @@ class AuthViewModel @JvmOverloads constructor(
                         errorMessage = mapErrorMessage(e)
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * Temporary debug-only action creating the first admin account (email + password)
+     * and writing {@code users/{uid}} with {@code role: "admin"}.
+     */
+    fun registerDebugFirstAdmin() {
+        if (!BuildConfig.DEBUG) {
+            _uiState.update {
+                it.copy(errorMessage = "Temporary admin setup is only available in debug builds.")
+            }
+            return
+        }
+
+        val state = _uiState.value
+        val validationError = validateFirstAdminInput(
+            name = state.adminName,
+            email = state.adminEmail,
+            password = state.adminPassword,
+            confirmPassword = state.adminConfirmPassword
+        )
+        if (validationError != null) {
+            _uiState.update { it.copy(errorMessage = validationError) }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
+            try {
+                val createdAdmin = authRepository.createDebugFirstAdmin(
+                    state.adminName,
+                    state.adminEmail,
+                    state.adminPassword
+                ).await()
+
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        adminPassword = "",
+                        adminConfirmPassword = "",
+                        destinationState = AppDestinationState.Authenticated(createdAdmin)
+                    )
+                }
+                syncFcmTokenBestEffort()
+                seedPlotsIfNeeded()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        adminPassword = "",
+                        adminConfirmPassword = "",
+                        errorMessage = mapErrorMessage(e)
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Seeds sample plots for St#1 to St#11 from {@code assets/seed_plots.json}
+     * if the {@code plots} collection is currently empty.
+     */
+    fun seedPlotsIfNeeded() {
+        if (_uiState.value.isSeedingPlots) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSeedingPlots = true, plotSeedStatus = null) }
+            try {
+                val seededCount = firestoreRepository
+                    .seedPlotsFromAssetsIfNeeded(getApplication())
+                    .await()
+                val status = if (seededCount > 0) {
+                    "Seeded $seededCount plots across St#1–St#11 (25x50 ft)."
+                } else {
+                    "Plots collection already populated."
+                }
+                _uiState.update {
+                    it.copy(isSeedingPlots = false, plotSeedStatus = status)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isSeedingPlots = false,
+                        plotSeedStatus = "Plot seeding skipped: ${mapErrorMessage(e)}"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun syncFcmTokenBestEffort() {
+        viewModelScope.launch {
+            try {
+                authRepository.syncCurrentUserFcmToken().await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Token sync retries on next launch or onNewToken callback.
             }
         }
     }
@@ -312,7 +489,7 @@ class AuthViewModel @JvmOverloads constructor(
             return when (exception) {
                 is FirebaseFunctionsException -> when (exception.code) {
                     FirebaseFunctionsException.Code.NOT_FOUND ->
-                        "Admin setup Cloud Function is not deployed yet. Deploy functions first."
+                        "Cloud Function is not deployed yet."
                     FirebaseFunctionsException.Code.UNAVAILABLE,
                     FirebaseFunctionsException.Code.DEADLINE_EXCEEDED ->
                         "Unable to reach Firebase Functions. Check your internet connection."
@@ -325,6 +502,7 @@ class AuthViewModel @JvmOverloads constructor(
                     "ERROR_EMAIL_ALREADY_IN_USE" -> "An account with this email already exists."
                     "ERROR_WEAK_PASSWORD" -> "Password is too weak. Use at least 8 characters."
                     "ERROR_USER_DISABLED" -> "This account has been disabled."
+                    "ERROR_INVALID_EMAIL" -> "Enter a valid email address."
                     else -> exception.localizedMessage ?: "Authentication failed."
                 }
                 is FirebaseNetworkException ->

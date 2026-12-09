@@ -7,22 +7,21 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function currentUserDoc() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid));
-    }
-
     function userDocExists() {
       return isSignedIn() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    // Checks users/{uid}.role to verify active administrator privileges.
     function isAdmin() {
-      return isSignedIn() && (
-        request.auth.token.role == 'admin' ||
-        (userDocExists() &&
-          currentUserDoc().data.role == 'admin' &&
-          currentUserDoc().data.active == true)
-      );
+      return isSignedIn() &&
+        userDocExists() &&
+        currentUserDoc().data.role == 'admin' &&
+        currentUserDoc().data.active != false;
     }
 
     function isActiveResident() {
@@ -45,16 +44,16 @@ service cloud.firestore {
     }
 
     // User profiles:
-    // - Self-registration and client-side role creation are blocked (`allow create: if false`).
-    //   All user documents (first admin and admin-provisioned residents) are created server-side
-    //   via Cloud Functions using the Firebase Admin SDK.
-    // - Signed-in users may read their own document; admins may read all user documents.
-    // - Users updating their own document cannot modify role, uid, email, plotId, active, or createdAt.
-    // - Admins may update resident profiles only and can never grant or alter the admin role.
+    // - Users can read their own document; only admins can list/read all users.
+    // - Only admins can create resident profiles (`role == 'resident'`).
+    // - Users updating their own profile cannot modify role, uid, email, plotId, active, or createdAt.
+    // - Admins may update resident profiles only and cannot grant or alter the admin role.
     match /users/{userId} {
       allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
-      allow create: if false;
+      allow create: if isAdmin() &&
+        request.resource.data.uid == userId &&
+        request.resource.data.role == 'resident';
       allow update: if isSignedIn() && (
         (
           request.auth.uid == userId &&
@@ -69,19 +68,19 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Plots: Admins manage all plots; residents can read their assigned plot.
+    // Plots: Admins manage all plots; residents can read only their assigned plot.
     match /plots/{plotId} {
       allow read: if isAdmin() || matchesResidentPlot(plotId);
       allow write: if isAdmin();
     }
 
-    // Bills: Only admins write bills; residents are restricted to bills matching their plotId.
+    // Bills: Only admins write bills; residents can read only bills matching their plotId.
     match /bills/{billId} {
       allow read: if isAdmin() || matchesResidentPlot(resource.data.plotId);
       allow write: if isAdmin();
     }
 
-    // Payments: Residents can read/create PENDING payments for their own plotId; admins review.
+    // Payments: Residents can read/create PENDING payments only for their own plotId; admins review.
     match /payments/{paymentId} {
       allow read: if isAdmin() || matchesResidentPlot(resource.data.plotId);
       allow create: if matchesResidentPlot(request.resource.data.plotId) &&
@@ -90,7 +89,8 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // Complaints: Residents can read/create OPEN complaints for their own plotId; admins manage status.
+    // Complaints: Residents can read and create OPEN complaints only for their own plotId;
+    // only admins can update status/remarks or delete complaints.
     match /complaints/{complaintId} {
       allow read: if isAdmin() || matchesResidentPlot(resource.data.plotId);
       allow create: if matchesResidentPlot(request.resource.data.plotId) &&
@@ -99,7 +99,7 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // Society notices, listings, streets, and amenities: signed-in read, admin-only write.
+    // Announcements & Listings: Signed-in users can read; only admins can write.
     match /announcements/{announcementId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
@@ -110,6 +110,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Society reference collections (streets & amenities): signed-in read, admin-only write.
     match /streets/{streetId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();

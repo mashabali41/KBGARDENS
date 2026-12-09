@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
@@ -24,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +33,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,53 +57,64 @@ import com.kbgardens.R
 import com.kbgardens.ui.auth.AuthViewModel
 
 /**
- * One-time setup screen displayed only on first launch when no administrator
- * exists yet. Registers the initial Admin account via Firebase Auth and a
- * protected server-side Cloud Function.
+ * Temporary first-time setup screen, reachable ONLY when {@code BuildConfig.DEBUG}
+ * is true. Creates an admin account in Firebase Auth and writes {@code users/{uid}}
+ * with {@code role: "admin"}.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FirstAdminSetupScreen(
-    authViewModel: AuthViewModel
+    authViewModel: AuthViewModel,
+    onNavigateBack: () -> Unit
 ) {
     val uiState by authViewModel.uiState.collectAsStateWithLifecycle()
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var confirmPasswordVisible by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold { innerPadding ->
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Debug First-Time Admin Setup") },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back to Login"
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        }
+    ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_kb_gardens_logo),
                 contentDescription = stringResource(id = R.string.logo_content_description),
-                modifier = Modifier.size(84.dp)
+                modifier = Modifier.size(76.dp)
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Text(
                 text = "Create First Admin",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "One-time setup for KB Gardens (Khuda Bakhsh Housing Project)",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Surface(
                 color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -111,19 +126,19 @@ fun FirstAdminSetupScreen(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Initial Setup Notice",
+                        text = "Temporary Debug Setup (BuildConfig.DEBUG only)",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onTertiaryContainer
                     )
                     Text(
-                        text = "No administrator account exists yet. Once you create the first Admin, this setup screen is permanently disabled.",
+                        text = "Creates the admin account with the email and password you enter and writes users/{uid} with role \"admin\". Not reachable in release builds.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onTertiaryContainer
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -244,7 +259,7 @@ fun FirstAdminSetupScreen(
                         keyboardActions = KeyboardActions(
                             onDone = {
                                 if (!uiState.isSubmitting) {
-                                    authViewModel.registerFirstAdmin()
+                                    authViewModel.registerDebugFirstAdmin()
                                 }
                             }
                         ),
@@ -269,7 +284,7 @@ fun FirstAdminSetupScreen(
                     }
 
                     Button(
-                        onClick = authViewModel::registerFirstAdmin,
+                        onClick = authViewModel::registerDebugFirstAdmin,
                         enabled = !uiState.isSubmitting,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -282,20 +297,11 @@ fun FirstAdminSetupScreen(
                                 strokeWidth = 2.5.dp
                             )
                         } else {
-                            Text("Create Admin Account")
+                            Text("Create First Admin")
                         }
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Text(
-                text = "Admin authorization is enforced server-side via Firebase Cloud Functions and Firestore Security Rules.",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }

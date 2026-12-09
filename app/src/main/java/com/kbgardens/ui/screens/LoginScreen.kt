@@ -3,6 +3,7 @@ package com.kbgardens.ui.screens
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,10 +15,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -25,10 +28,12 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,19 +52,34 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kbgardens.BuildConfig
 import com.kbgardens.R
 import com.kbgardens.ui.auth.AuthViewModel
 
 /**
  * Login screen for KB Gardens residents and administrators.
- * Self-registration is disabled; accounts are provisioned by society administration.
+ * Supports email/password sign-in, show/hide password, inline field and auth errors,
+ * password reset email, and a debug-only first-time admin setup entry point.
  */
 @Composable
 fun LoginScreen(
-    authViewModel: AuthViewModel
+    authViewModel: AuthViewModel,
+    onOpenDebugAdminSetup: () -> Unit
 ) {
     val uiState by authViewModel.uiState.collectAsStateWithLifecycle()
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
+
+    if (uiState.showForgotPasswordDialog) {
+        ForgotPasswordDialog(
+            email = uiState.resetPasswordEmail,
+            isSending = uiState.isSendingReset,
+            errorMessage = uiState.resetPasswordError,
+            successMessage = uiState.resetPasswordMessage,
+            onEmailChanged = authViewModel::onResetPasswordEmailChanged,
+            onSend = authViewModel::sendPasswordReset,
+            onDismiss = authViewModel::dismissForgotPasswordDialog
+        )
+    }
 
     Scaffold { innerPadding ->
         Column(
@@ -112,7 +132,7 @@ fun LoginScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
                         text = "Member Sign In",
@@ -126,6 +146,10 @@ fun LoginScreen(
                         label = { Text("Email Address") },
                         leadingIcon = {
                             Icon(imageVector = Icons.Default.Email, contentDescription = null)
+                        },
+                        isError = uiState.loginEmailError != null,
+                        supportingText = uiState.loginEmailError?.let { error ->
+                            { Text(text = error) }
                         },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email,
@@ -164,6 +188,10 @@ fun LoginScreen(
                         } else {
                             PasswordVisualTransformation()
                         },
+                        isError = uiState.loginPasswordError != null,
+                        supportingText = uiState.loginPasswordError?.let { error ->
+                            { Text(text = error) }
+                        },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done
@@ -179,6 +207,18 @@ fun LoginScreen(
                         enabled = !uiState.isSubmitting,
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = authViewModel::openForgotPasswordDialog,
+                            enabled = !uiState.isSubmitting
+                        ) {
+                            Text("Forgot password?")
+                        }
+                    }
 
                     if (uiState.errorMessage != null) {
                         Surface(
@@ -222,6 +262,107 @@ fun LoginScreen(
                     )
                 }
             }
+
+            if (BuildConfig.DEBUG) {
+                Spacer(modifier = Modifier.height(18.dp))
+                OutlinedButton(
+                    onClick = onOpenDebugAdminSetup,
+                    enabled = !uiState.isSubmitting,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Build,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("First-Time Admin Setup (Debug Only)")
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun ForgotPasswordDialog(
+    email: String,
+    isSending: Boolean,
+    errorMessage: String?,
+    successMessage: String?,
+    onEmailChanged: (String) -> Unit,
+    onSend: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = {
+            if (!isSending) onDismiss()
+        },
+        title = { Text("Reset Password") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Enter your registered email address to receive a Firebase password reset link.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = onEmailChanged,
+                    label = { Text("Email Address") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true,
+                    enabled = !isSending,
+                    isError = errorMessage != null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                if (successMessage != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = successMessage,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onSend,
+                enabled = !isSending
+            ) {
+                if (isSending) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text("Send Reset Email")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isSending
+            ) {
+                Text(if (successMessage != null) "Close" else "Cancel")
+            }
+        }
+    )
 }
