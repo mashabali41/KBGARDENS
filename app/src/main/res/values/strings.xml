@@ -2,4 +2,96 @@
     <string name="app_name">KB GARDENS</string>
     <string name="society_subtitle">Khuda Bakhsh Housing Project</string>
     <string name="logo_content_description">KB Gardens Logo</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_bills">Bills</string>
+    <string name="nav_complaints">Complaints</string>
+    <string name="nav_map">Map</string>
+    <string name="nav_invest">Invest</string>
+
+    <!-- Top Bars & Actions -->
+    <string name="resident_portal_title">KB Gardens — Resident</string>
+    <string name="admin_portal_title">KB Gardens — Admin</string>
+    <string name="my_utility_bills">My Utility Bills</string>
+    <string name="utility_bills_title">Utility Bills</string>
+    <string name="my_complaints_title">My Complaints</string>
+    <string name="complaints_management_title">Complaints Management</string>
+    <string name="society_master_plan_title">Society Master Plan</string>
+    <string name="invest_title">Invest &amp; Listings</string>
+    <string name="payment_history_title">Payment History</string>
+    <string name="payments_verification_title">Payments &amp; Verification</string>
+    <string name="payment_account_settings_title">Payment Account Settings</string>
+
+    <!-- Preferences (Language & Theme) -->
+    <string name="appearance_language_title">Language &amp; Appearance</string>
+    <string name="language_label">Language</string>
+    <string name="language_english">English</string>
+    <string name="language_urdu">اردو (Urdu)</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="cd_toggle_language">Switch language between English and Urdu</string>
+    <string name="cd_toggle_theme">Switch light or dark theme</string>
+    <string name="cd_sign_out">Sign Out</string>
+    <string name="cd_back">Navigate back</string>
+
+    <!-- Resident Dashboard & Bills -->
+    <string name="billing_summary">Billing Summary</string>
+    <string name="total_due">Total Due</string>
+    <string name="overdue">Overdue</string>
+    <string name="next_due_date">Next Due Date</string>
+    <string name="no_unpaid_bills">No unpaid bills</string>
+    <string name="view_all_bills">View All Utility Bills</string>
+    <string name="payment_history_receipts">Payment History &amp; Receipts</string>
+    <string name="upcoming_overdue_bills">Upcoming &amp; Overdue Bills</string>
+    <string name="see_all">See all</string>
+    <string name="open_complaints">Open Complaints</string>
+    <string name="society_announcements">Society Announcements</string>
+    <string name="interactive_society_map">Interactive Society Map</string>
+    <string name="open_society_map">Open Society Map</string>
+    <string name="pay_now">Pay Now</string>
+    <string name="resubmit">Resubmit</string>
+    <string name="pdf_receipt">PDF Receipt</string>
+    <string name="swipe_hint_resident">Swipe right to pay, swipe left for details</string>
+    <string name="swipe_hint_admin">Swipe right to edit, swipe left to delete</string>
+
+    <!-- Payment Success -->
+    <string name="payment_submitted_title">Payment Submitted!</string>
+    <string name="payment_submitted_subtitle">Your payment receipt has been uploaded. The bill is now PENDING admin verification.</string>
+    <string name="done">Done</string>
+
+    <!-- Common Feedback States -->
+    <string name="retry">Retry</string>
+    <string name="no_plot_assigned">No plot is assigned to your profile yet. Contact administration.</string>
+    <string name="empty_unpaid_bills">No unpaid bills. You are all caught up!</string>
+    <string name="empty_pending_bills">No bills pending payment verification.</string>
+    <string name="empty_paid_bills">No paid bills recorded yet.</string>
+    <string name="empty_complaints_all">No complaints submitted yet</string>
+    <string name="empty_announcements">Official KB Gardens notices from administration will appear here automatically.</string>
+    <string name="empty_invest_listings">No investment listings or for-sale plots available right now.</string>
+
+    <!-- Invest -->
+    <string name="invest_subtitle">Explore KB Gardens properties and plots available for sale.</string>
+    <string name="add_listing">Add Listing</string>
+    <string name="filter_all">All</string>
+    <string name="purpose_live">Live</string>
+    <string name="purpose_rent">Rent</string>
+    <string name="purpose_resale">Resale</string>
+    <string name="plots_for_sale_tab">For Sale Plots</string>
+    <string name="not_financial_advice_title">Not Financial Advice</string>
+    <string name="not_financial_advice_body">Only admin-entered prices, installment terms, and property details are shown. No projected returns are implied, and recommendations are not financial advice.</string>
+    <string name="investment_planner_title">Investment Plan Questionnaire</string>
+    <string name="investment_planner_subtitle">Enter your budget, goal (Live, Rent, or Resale), and timeline in years to filter and rank matching listings.</string>
+    <string name="ai_assistant_title">KB Gardens AI Assistant</string>
+    <string name="ai_assistant_subtitle">Ask about your bills, complaints, or society FAQs in English or Urdu.</string>
+    <string name="ai_input_hint">Ask in English or Urdu…</string>
+    <string name="ai_send">Send</string>
+    <string name="ai_clear_chat">Clear chat</string>
+    <string name="ai_privacy_notice">Private &amp; App Check protected: grounded on your plot only.</string>
+    <string name="open_ai_assistant">Ask AI Assistant</string>
+    <string name="master_plan_title">KB Gardens Master Plan Map</string>
+    <string name="master_plan_subtitle">Fauri Qabza • Fauri Registry (St#1–St#11, 25x30 / 25x40 / 25x50). Tap to pinch-zoom.</string>
+    <string name="zoom_master_plan">Zoom Master Plan</string>
 </resources>

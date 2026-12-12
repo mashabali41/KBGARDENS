@@ -1,7 +1,9 @@
-const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
 const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { defineSecret, defineString } = require("firebase-functions/params");
 const admin = require("firebase-admin");
+const { createPaymentGateway } = require("./gateway");
 
 admin.initializeApp();
 
@@ -9,7 +11,24 @@ const db = admin.firestore();
 const BOOTSTRAP_DOC_PATH = "appConfig/bootstrap";
 const USERS_COLLECTION = "users";
 const BILLS_COLLECTION = "bills";
+const PAYMENTS_COLLECTION = "payments";
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Gateway secrets stored in Firebase Secret Manager (never hardcoded or sent to clients).
+const PAYMENT_GATEWAY_API_KEY = defineSecret("PAYMENT_GATEWAY_API_KEY");
+const PAYMENT_GATEWAY_SECRET_KEY = defineSecret("PAYMENT_GATEWAY_SECRET_KEY");
+const PAYMENT_GATEWAY_WEBHOOK_SECRET = defineSecret("PAYMENT_GATEWAY_WEBHOOK_SECRET");
+
+// Non-secret gateway configuration via Firebase parameterized config (.env / deploy params).
+const PAYMENT_GATEWAY_PROVIDER = defineString("PAYMENT_GATEWAY_PROVIDER", {
+  default: "HOSTED_GATEWAY",
+});
+const PAYMENT_GATEWAY_CHECKOUT_BASE_URL = defineString("PAYMENT_GATEWAY_CHECKOUT_BASE_URL", {
+  default: "https://checkout.kbgardens.example/pay",
+});
+const PAYMENT_RETURN_URL = defineString("PAYMENT_RETURN_URL", {
+  default: "https://kbgardens.example/payment-return",
+});
 
 /**
  * Checks whether the initial Admin account has already been created.
@@ -254,6 +273,416 @@ exports.onComplaintUpdated = onDocumentUpdated(
         type: "COMPLAINT",
         complaintId: event.params.complaintId,
         status: after.status || "",
+      }
+    );
+  }
+);
+
+/**
+ * Sends a push notification to active administrators when a resident submits a manual payment.
+ */
+exports.onPaymentCreated = onDocumentCreated(
+  "payments/{paymentId}",
+  async (event) => {
+    const payment = event.data?.data();
+    if (!payment || payment.status !== "PENDING") return;
+
+    const adminsSnap = await db
+      .collection(USERS_COLLECTION)
+      .where("role", "==", "admin")
+      .where("active", "==", true)
+      .get();
+
+    const tokens = [];
+    adminsSnap.forEach((doc) => {
+      const token = doc.data()?.fcmToken;
+      if (typeof token === "string" && token.trim().length > 0) {
+        tokens.push(token.trim());
+      }
+    });
+
+    if (tokens.length === 0) return;
+
+    const amountLabel = formatAmountPkr(payment.amountPkr);
+    const plotLabel = payment.street && payment.plotNumber
+      ? `${payment.street} Plot ${payment.plotNumber}`
+      : (payment.plotId || "Resident Plot");
+    const utilityLabel = formatUtilityName(payment.utilityType);
+
+    await sendPushToTokens(
+      tokens,
+      {
+        title: "New Payment Receipt Submitted",
+        body: `${plotLabel}: ${amountLabel} (${utilityLabel}) awaiting verification.`,
+      },
+      {
+        type: "PAYMENT_SUBMITTED",
+        paymentId: event.params.paymentId,
+        billId: payment.billId || "",
+      }
+    );
+  }
+);
+
+/**
+ * Sends a push notification to the resident when their manual payment is approved or rejected.
+ */
+exports.onPaymentUpdated = onDocumentUpdated(
+  "payments/{paymentId}",
+  async (event) => {
+    const before = event.data?.before?.data();
+    const after = event.data?.after?.data();
+    if (!before || !after) return;
+
+    if (before.status === after.status) {
+      return;
+    }
+
+    if (after.status !== "APPROVED" && after.status !== "REJECTED" && after.status !== "PAID" && after.status !== "FAILED") {
+      return;
+    }
+
+    const tokens = await getResidentTokensForPlot(after.residentUid, after.plotId);
+    if (tokens.length === 0) return;
+
+    const amountLabel = formatAmountPkr(after.amountPkr);
+    const utilityLabel = formatUtilityName(after.utilityType);
+    const isSettled = after.status === "APPROVED" || after.status === "PAID";
+
+    const title = isSettled
+      ? (after.status === "PAID" ? "Online Payment Confirmed" : "Payment Approved")
+      : (after.status === "FAILED" ? "Online Payment Failed" : "Payment Rejected");
+    const body = isSettled
+      ? `${amountLabel} for ${utilityLabel} is now PAID${after.receiptNumber ? ` (Receipt ${after.receiptNumber})` : ""}.`
+      : truncateText(
+          `Your ${amountLabel} ${utilityLabel} payment was ${after.status === "FAILED" ? "not completed" : "rejected"}: ${after.rejectionReason || "Please review and retry."}`,
+          180
+        );
+
+    await sendPushToTokens(
+      tokens,
+      { title, body },
+      {
+        type: "PAYMENT_REVIEWED",
+        paymentId: event.params.paymentId,
+        billId: after.billId || "",
+        status: after.status,
+      }
+    );
+  }
+);
+
+/**
+ * Callable Cloud Function creating a PENDING gateway payment document and returning
+ * a hosted checkout URL from the swappable PaymentGateway interface.
+ * Authoritative amount and plot ownership are always read from Firestore.
+ */
+exports.createPayment = onCall(
+  {
+    secrets: [PAYMENT_GATEWAY_API_KEY, PAYMENT_GATEWAY_SECRET_KEY],
+  },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Sign in to pay a bill online.");
+    }
+
+    const uid = request.auth.uid;
+    const billId = request.data && typeof request.data.billId === "string"
+      ? request.data.billId.trim()
+      : "";
+    if (!billId) {
+      throw new HttpsError("invalid-argument", "billId is required.");
+    }
+
+    const userSnap = await db.collection(USERS_COLLECTION).doc(uid).get();
+    const user = userSnap.exists ? userSnap.data() : null;
+    if (!user || user.active !== true || user.role !== "resident" || !user.plotId) {
+      throw new HttpsError(
+        "permission-denied",
+        "Only active residents with an assigned plot can initiate bill payments."
+      );
+    }
+
+    const billRef = db.collection(BILLS_COLLECTION).doc(billId);
+    const billSnap = await billRef.get();
+    if (!billSnap.exists) {
+      throw new HttpsError("not-found", "Bill does not exist.");
+    }
+
+    const bill = billSnap.data();
+    if (!bill || bill.plotId !== user.plotId) {
+      throw new HttpsError("permission-denied", "You can only pay bills for your assigned plot.");
+    }
+    if (bill.status !== "UNPAID") {
+      throw new HttpsError(
+        "failed-precondition",
+        `This bill is currently ${bill.status} and cannot be paid online.`
+      );
+    }
+
+    const amountPkr = Number(bill.amountPkr);
+    if (!Number.isFinite(amountPkr) || amountPkr <= 0) {
+      throw new HttpsError("failed-precondition", "Bill amount is invalid.");
+    }
+
+    const paymentRef = db.collection(PAYMENTS_COLLECTION).doc();
+    const paymentId = paymentRef.id;
+    const gateway = resolveConfiguredGateway();
+
+    let session;
+    try {
+      session = await gateway.createCheckoutSession({
+        paymentId,
+        billId,
+        plotId: bill.plotId,
+        residentUid: uid,
+        residentName: user.name || user.email || "Resident",
+        residentEmail: user.email || "",
+        amountPkr,
+        utilityType: bill.utilityType || "",
+        billingMonth: bill.billingMonth || "",
+        returnUrl: PAYMENT_RETURN_URL.value(),
+        webhookUrl: "",
+      });
+    } catch (err) {
+      throw new HttpsError(
+        "failed-precondition",
+        err && err.message ? err.message : "Unable to create gateway checkout session."
+      );
+    }
+
+    const now = Date.now();
+    const residentName = (user.name || user.email || "Resident").trim();
+
+    await db.runTransaction(async (transaction) => {
+      const freshBillSnap = await transaction.get(billRef);
+      if (!freshBillSnap.exists) {
+        throw new HttpsError("not-found", "Bill no longer exists.");
+      }
+      if (freshBillSnap.data()?.status !== "UNPAID") {
+        throw new HttpsError("failed-precondition", "Bill is no longer UNPAID.");
+      }
+
+      transaction.set(paymentRef, {
+        id: paymentId,
+        billId,
+        plotId: bill.plotId,
+        plotNumber: bill.plotNumber || null,
+        street: bill.street || null,
+        residentUid: uid,
+        residentName,
+        utilityType: bill.utilityType || null,
+        billingMonth: bill.billingMonth || null,
+        amountPkr,
+        method: "GATEWAY",
+        gatewayProvider: gateway.providerName,
+        gatewaySessionId: session.gatewaySessionId,
+        checkoutUrl: session.checkoutUrl,
+        referenceNumber: session.gatewayOrderRef,
+        receiptUrl: null,
+        status: "PENDING",
+        submittedAt: now,
+        reviewedAt: 0,
+        reviewedBy: null,
+        reviewedByName: null,
+        rejectionReason: "",
+        receiptNumber: null,
+        receiptGeneratedAt: 0,
+      });
+    });
+
+    return {
+      paymentId,
+      checkoutUrl: session.checkoutUrl,
+      gatewayProvider: gateway.providerName,
+      referenceNumber: session.gatewayOrderRef,
+    };
+  }
+);
+
+/**
+ * HTTPS Webhook endpoint called by the payment gateway.
+ * Verifies the cryptographic signature against Secret Manager before updating
+ * payment and bill status to PAID. Client-supplied status is never trusted.
+ */
+exports.paymentGatewayWebhook = onRequest(
+  {
+    secrets: [PAYMENT_GATEWAY_WEBHOOK_SECRET],
+  },
+  async (req, res) => {
+    if (req.method !== "POST") {
+      res.status(405).json({ error: "Method Not Allowed" });
+      return;
+    }
+
+    const gateway = resolveConfiguredGateway();
+    const verification = gateway.verifyAndParseWebhook({
+      headers: req.headers,
+      rawBody: req.rawBody,
+      body: req.body,
+    });
+
+    if (!verification.valid) {
+      res.status(401).json({ error: verification.error || "Invalid signature." });
+      return;
+    }
+
+    const paymentId = verification.paymentId;
+    const paymentRef = db.collection(PAYMENTS_COLLECTION).doc(paymentId);
+    const now = Date.now();
+
+    try {
+      const result = await db.runTransaction(async (transaction) => {
+        const paymentSnap = await transaction.get(paymentRef);
+        if (!paymentSnap.exists) {
+          return { statusCode: 404, body: { error: "Payment record not found." } };
+        }
+
+        const payment = paymentSnap.data();
+        if (payment.status === "PAID" || payment.status === "APPROVED") {
+          return {
+            statusCode: 200,
+            body: { received: true, alreadyProcessed: true, paymentId, status: payment.status },
+          };
+        }
+
+        if (verification.outcome === "PAID") {
+          if (
+            typeof verification.amountPkr === "number" &&
+            Math.abs(verification.amountPkr - Number(payment.amountPkr)) > 0.01
+          ) {
+            return {
+              statusCode: 400,
+              body: { error: "Webhook amount does not match authoritative bill amount." },
+            };
+          }
+
+          const billRef = db.collection(BILLS_COLLECTION).doc(payment.billId);
+          const billSnap = await transaction.get(billRef);
+          const receiptNumber = buildReceiptNumber(paymentId, now);
+
+          transaction.update(paymentRef, {
+            status: "PAID",
+            gatewayTransactionId: verification.gatewayTransactionId || null,
+            referenceNumber: verification.gatewayTransactionId || payment.referenceNumber || null,
+            reviewedAt: now,
+            reviewedBy: "GATEWAY_WEBHOOK",
+            reviewedByName: gateway.providerName,
+            rejectionReason: "",
+            receiptNumber,
+            receiptGeneratedAt: now,
+          });
+
+          if (billSnap.exists && billSnap.data()?.status !== "PAID") {
+            transaction.update(billRef, {
+              status: "PAID",
+              paidAt: now,
+            });
+          }
+
+          return {
+            statusCode: 200,
+            body: { received: true, paymentId, status: "PAID", receiptNumber },
+          };
+        }
+
+        // FAILED or CANCELLED
+        const reason = verification.failureReason ||
+          (verification.outcome === "CANCELLED"
+            ? "Payment was cancelled at checkout."
+            : "Payment failed at gateway.");
+
+        transaction.update(paymentRef, {
+          status: "FAILED",
+          gatewayTransactionId: verification.gatewayTransactionId || null,
+          reviewedAt: now,
+          reviewedBy: "GATEWAY_WEBHOOK",
+          reviewedByName: gateway.providerName,
+          rejectionReason: reason,
+        });
+
+        return {
+          statusCode: 200,
+          body: { received: true, paymentId, status: "FAILED" },
+        };
+      });
+
+      res.status(result.statusCode).json(result.body);
+    } catch (err) {
+      res.status(500).json({
+        error: err && err.message ? err.message : "Failed to process payment webhook.",
+      });
+    }
+  }
+);
+
+function resolveConfiguredGateway() {
+  return createPaymentGateway({
+    provider: PAYMENT_GATEWAY_PROVIDER.value(),
+    checkoutBaseUrl: PAYMENT_GATEWAY_CHECKOUT_BASE_URL.value(),
+    apiKey: safeSecretValue(PAYMENT_GATEWAY_API_KEY),
+    secretKey: safeSecretValue(PAYMENT_GATEWAY_SECRET_KEY),
+    webhookSecret: safeSecretValue(PAYMENT_GATEWAY_WEBHOOK_SECRET),
+  });
+}
+
+function safeSecretValue(secretParam) {
+  try {
+    return secretParam.value() || "";
+  } catch {
+    return "";
+  }
+}
+
+function buildReceiptNumber(paymentId, timestampMillis) {
+  const isoDate = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC" })
+    .format(new Date(timestampMillis))
+    .replace(/-/g, "");
+  const cleaned = String(paymentId).replace(/[^A-Za-z0-9]/g, "").toUpperCase();
+  const suffix = cleaned.slice(0, 6).padEnd(6, "0");
+  return `KBG-${isoDate}-${suffix}`;
+}
+
+/**
+ * Sends a push notification to active administrators when a resident submits a listing inquiry.
+ */
+exports.onListingInquiryCreated = onDocumentCreated(
+  "listingInquiries/{inquiryId}",
+  async (event) => {
+    const inquiry = event.data?.data();
+    if (!inquiry) return;
+
+    const adminsSnap = await db
+      .collection(USERS_COLLECTION)
+      .where("role", "==", "admin")
+      .where("active", "==", true)
+      .get();
+
+    const tokens = [];
+    adminsSnap.forEach((doc) => {
+      const token = doc.data()?.fcmToken;
+      if (typeof token === "string" && token.trim().length > 0) {
+        tokens.push(token.trim());
+      }
+    });
+
+    if (tokens.length === 0) return;
+
+    const plotLabel = inquiry.street && inquiry.plotNumber
+      ? `${inquiry.street} Plot ${inquiry.plotNumber}`
+      : (inquiry.plotId || "Society Listing");
+    const sender = inquiry.residentName || "Resident";
+
+    await sendPushToTokens(
+      tokens,
+      {
+        title: `New Listing Inquiry (${plotLabel})`,
+        body: truncateText(`${sender}: ${inquiry.message || "Interested in listing."}`, 180),
+      },
+      {
+        type: "LISTING_INQUIRY",
+        inquiryId: event.params.inquiryId,
+        listingId: inquiry.listingId || "",
       }
     );
   }

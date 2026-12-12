@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
@@ -28,7 +27,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -52,19 +50,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kbgardens.BuildConfig
 import com.kbgardens.R
 import com.kbgardens.ui.auth.AuthViewModel
 
 /**
  * Login screen for KB Gardens residents and administrators.
  * Supports email/password sign-in, show/hide password, inline field and auth errors,
- * password reset email, and a debug-only first-time admin setup entry point.
+ * and password reset email.
  */
 @Composable
 fun LoginScreen(
-    authViewModel: AuthViewModel,
-    onOpenDebugAdminSetup: () -> Unit
+    authViewModel: AuthViewModel
 ) {
     val uiState by authViewModel.uiState.collectAsStateWithLifecycle()
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
@@ -260,23 +256,6 @@ fun LoginScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
-                }
-            }
-
-            if (BuildConfig.DEBUG) {
-                Spacer(modifier = Modifier.height(18.dp))
-                OutlinedButton(
-                    onClick = onOpenDebugAdminSetup,
-                    enabled = !uiState.isSubmitting,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Build,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text("First-Time Admin Setup (Debug Only)")
                 }
             }
         }

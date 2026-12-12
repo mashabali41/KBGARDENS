@@ -1,96 +1,127 @@
-# KB Gardens — Android App
+# KB Gardens — Smart Housing Society Android App
 
-Native Android application for **KB Gardens (Khuda Bakhsh Housing Project)**, a gated housing society near DHA Phase 6, Islamabad.
-
-## Tech Stack
-- **Package:** `com.kbgardens`
-- **Min SDK:** 26 | **Target/Compile SDK:** 37
-- **UI:** Jetpack Compose + Material 3, single-Activity (`MainActivity`), Navigation Compose
-- **Languages:** Kotlin (UI, ViewModels, Navigation, Coroutines) + Java (`com.kbgardens.data.model`, `com.kbgardens.data.repo`)
-- **Backend:** Firebase Auth, Cloud Firestore, Cloud Functions (Node.js 20), Firebase Storage, Cloud Messaging, `kotlinx-coroutines-play-services`, Coil
+Native Android application for **KB Gardens (Khuda Bakhsh Housing Project)** near DHA Phase 6, Islamabad, built with Jetpack Compose (Material 3), Kotlin ViewModels, Java Firebase repositories, Cloud Functions (Node.js 20), ML Kit, and Gemini via Firebase AI Logic.
 
 ---
 
-## Implemented Features
-- **Authentication & Role Routing:** Email/Password login, Forgot Password reset emails, persisted sessions, missing-profile recovery screen, debug-only (`BuildConfig.DEBUG`) first-admin setup, and `assets/seed_plots.json` plot seeding (`St#1`–`St#11`, `25x50 ft`).
-- **Admin Resident Management:** Searchable resident list (name, street, plot), secondary `FirebaseApp` Auth provisioning (keeps admin signed in), editing, and account deactivation (`active = false`).
-- **Utility Bills:** Live Firestore listeners sorted by due date, overdue warning highlights, Admin single/bulk create, filters (status, type, street), edit/delete, Resident dashboard summary (Total Due, Overdue count, Next Due Date), `Unpaid` / `Pending` / `Paid` tabs, and Bill Detail.
-- **Complaints:** Resident submission with category, description, and compressed optional photo upload to Firebase Storage; live `OPEN` / `IN_PROGRESS` / `RESOLVED` lists; Admin filters, status transitions, reply notes, and `statusHistory` array timeline.
-- **Announcements & Push Notifications (FCM):** Admin announcement publishing (`NORMAL` / `IMPORTANT` / `URGENT`), live Resident dashboard announcements feed, automatic `users/{uid}.fcmToken` registration, and Cloud Functions for push notifications and due-date reminders.
+## Architecture Overview
+
+- **Package:** `com.kbgardens` | **Min SDK:** 26 | **Compile / Target SDK:** 37 | **Java:** 17
+- **Single-Activity Compose UI:** `MainActivity` (`enableEdgeToEdge`, runtime English/Urdu RTL + Light/Dark theme via `ProvideKbLocalizationAndTheme`) hosting `KbNavGraph` with a 5-tab bottom navigation bar (`Home`, `Bills`, `Complaints`, `Map`, `Invest`).
+- **Presentation & Business Logic (Kotlin):**
+  - `ui/auth`, `ui/admin`, `ui/bills`, `ui/payments`, `ui/complaints`, `ui/announcements`, `ui/map`, `ui/invest`, `ui/ai`, `ui/settings`: `AndroidViewModel` / `ViewModel` state flows + pure-Kotlin unit-tested engines (`BillAnomalyDetector`, `ReceiptOcrHelper`, `ComplaintTriageHelper`, `KbAiAssistantService`, `InvestmentRecommender`).
+- **Data Layer (Java):**
+  - `data/model/`: Firestore POJOs (`User`, `Plot`, `Bill`, `Payment`, `PaymentAccountSettings`, `Complaint`, `Announcement`, `Listing`, `ListingInquiry`).
+  - `data/repo/`: Firestore, Storage, Auth, and Cloud Functions repositories (`AuthRepository`, `FirestoreRepository`, `ResidentRepository`, `BillRepository`, `PaymentRepository`, `ComplaintRepository`, `AnnouncementRepository`, `SocietyMapRepository`, `ListingRepository`, `ImageCompressionHelper`).
+- **Notifications (`notifications/`):**
+  - `KbFirebaseMessagingService` and `KbNotificationHelper` for channel setup (`kb_gardens_alerts`) and `users/{uid}.fcmToken` sync.
+- **App Check Variant Split:**
+  - `src/debug/java/com/kbgardens/AppCheckInstaller.kt` installs `DebugAppCheckProviderFactory` (with `debugImplementation` only).
+  - `src/release/java/com/kbgardens/AppCheckInstaller.kt` installs `PlayIntegrityAppCheckProviderFactory`.
+- **Cloud Functions (`functions/`):**
+  - `functions/index.js` + swappable gateway abstraction in `functions/gateway/PaymentGateway.js` and `functions/gateway/HmacHostedGateway.js`.
+- **Assets (`app/src/main/assets/`):**
+  - `seed_plots.json` (`St#1`–`St#11` plots, `25x50 ft`)
+  - `society_map_markers.json` (JSON marker coordinates for amenities & plot overlays over `society_map.png`)
+  - `society_faq.json` (grounded FAQ document for the AI assistant)
 
 ---
 
-## Cloud Functions (`functions/`)
+## Features
 
-Located in `functions/index.js`:
-1. `getAdminSetupStatus` / `initializeFirstAdmin` — Secure initial Admin bootstrap.
-2. `onAnnouncementCreated` — Firestore trigger sending multicast FCM push notifications to active users whenever an announcement is posted.
-3. `onBillCreated` — Firestore trigger sending an FCM push notification to the assigned resident when a bill is created.
-4. `onComplaintUpdated` — Firestore trigger sending an FCM push notification to the resident whenever a complaint's `status` changes.
-5. `sendDueBillReminders` — Daily scheduled function (`09:00 Asia/Karachi`) sending an FCM reminder 3 days before an `UNPAID` bill's `dueDate` (marked with `reminder3DaySent: true` to prevent duplicate alerts).
+### Resident Portal
+- **Dashboard (`ResidentHomeScreen`):** Live billing totals (Total Due, Overdue count, Next Due Date, Pending verification), bill anomaly alerts, upcoming/overdue bill cards, active complaint count, official announcements feed, Urdu/English RTL toggle, Light/Dark theme toggle, pull-to-refresh, shimmer placeholders, and AI Assistant shortcut.
+- **Bills & Receipts (`ResidentBillsScreen`, `BillDetailScreen`, `PayBillScreen`, `ResidentPaymentHistoryScreen`):**
+  - `Unpaid` / `Pending` / `Paid` tabs with swipe gestures and >40% 3-month rolling average anomaly alerts (`BillAnomalyDetector`).
+  - **Pay Online:** Calls `createPayment` Cloud Function, opens checkout URL in a Chrome Custom Tab, and listens to `payments/{paymentId}` in real time for webhook confirmation (`PAID`).
+  - **Manual Receipt Payment:** Displays admin-configured Bank / Raast / Mobile Wallet details with copy buttons, compresses & uploads receipt photos, pre-fills Transaction ID & PKR Amount using on-device ML Kit OCR (`ReceiptOcrHelper`), plays Lottie success animation on submission, and supports A4 PDF receipt generation/download/share (`PdfReceiptGenerator`) once settled.
+- **Complaints (`ResidentComplaintsScreen`):** Submit complaints (`OPEN`) with optional compressed photos, category, urgency (`LOW`/`MEDIUM`/`HIGH`/`URGENT`), live Gemini/on-device AI triage suggestions (`ComplaintTriageHelper`), and `statusHistory` timeline view.
+- **Interactive Society Map (`SocietyMapScreen`):** Pinch-zoom & pan society master plan with filter chips, tappable amenity markers (`Masjid`, `School`, `Dispensary`, `Gym`, `Library`, `Commercial Parking`, `Main Gate`) opening detail bottom sheets, and highlighted `AVAILABLE_FOR_SALE` plots.
+- **Investment Plan (`InvestScreen`):** Budget/goal (`LIVE` / `RENT` / `RESALE`) / timeline questionnaire, plain-Kotlin ranking & plain-language explanations (`InvestmentRecommender`), admin-only pricing/installment terms (no projected/invented returns), visible **Not Financial Advice** notice, and direct inquiry submission.
+- **Gemini AI Assistant (`AiAssistantScreen`):** Bilingual Urdu/English chat grounded on the signed-in resident's own plot bills, complaints, and `society_faq.json`, protected by Firebase App Check and strict privacy guardrails refusing other residents' data.
 
----
-
-## Manual Firebase Console & CLI Setup Steps
-
-### 1. Create the Firebase Project & Register Android App
-1. Open the [Firebase Console](https://console.firebase.google.com/) and create a project.
-2. Register an Android app with package name `com.kbgardens`.
-3. Download `google-services.json` and place it at `app/google-services.json`.
-
-### 2. Enable Firebase Services
-1. **Authentication:** Enable **Email/Password** under **Build → Authentication → Sign-in method**.
-2. **Cloud Firestore:** Create the database in **Production mode**.
-3. **Storage:** Enable **Firebase Storage** in the same region.
-4. **Cloud Messaging:** Verify **Firebase Cloud Messaging API (V1)** is enabled under **Project Settings → Cloud Messaging**.
-
-### 3. Deploy Rules & Cloud Functions
-> **Billing Plan Note:** Deploying Cloud Functions and Cloud Scheduler jobs (`sendDueBillReminders`) requires the **Blaze (pay-as-you-go)** plan in the Firebase Console (usage within monthly free tiers has no charge). You can also test locally for free with the Firebase Emulator Suite.
-
-```bash
-# 1. Install Firebase CLI (if not installed)
-npm install -g firebase-tools
-
-# 2. Install Cloud Functions dependencies
-cd functions
-npm install
-cd ..
-
-# 3. Log in and select your Firebase project
-firebase login
-firebase use <your-project-id>
-
-# 4. Deploy Firestore rules, Storage rules, and Cloud Functions
-firebase deploy --only firestore:rules,storage,functions
-```
-
-> **Note for Scheduled Reminders:** When deploying `sendDueBillReminders` for the first time, Firebase CLI automatically enables the Cloud Scheduler and Cloud Pub/Sub APIs on your project if prompted.
+### Administration Portal
+- **Residents & Plot Assignments (`AdminResidentsScreen`, `AdminResidentPaymentsScreen`):** Search residents, provision new resident Auth accounts + Firestore profiles via a secondary `FirebaseApp` instance (keeps admin signed in), assign plots across `St#1`–`St#11`, edit profiles, deactivate accounts, and view per-resident payment history.
+- **Utility Billing (`AdminBillsScreen`):** Create single bills (with real-time >40% anomaly warnings), bulk create bills across all streets or a chosen street, filter by status/type/street, and swipe to edit/delete.
+- **Payment Verification & Settings (`AdminPaymentsScreen`, `AdminPaymentSettingsScreen`):** Configure society Bank / Raast / Wallet accounts, inspect uploaded receipt images in the pending queue, and atomically approve (`PAID` + PDF receipt number) or reject (`UNPAID` + reason).
+- **Complaints & Notices (`AdminComplaintsScreen`, `AdminAnnouncementsScreen`):** View AI triage category/urgency suggestions on cards and detail dialogs, transition complaints (`OPEN` → `IN_PROGRESS` → `RESOLVED`) with remarks, and publish `NORMAL`/`IMPORTANT`/`URGENT` society announcements.
+- **Map & Investment Management:** Toggle plots as `AVAILABLE_FOR_SALE` on the map, manage Residential/Commercial listings, and review resident listing inquiries.
 
 ---
 
-## Security Rules Test Checklist (`firestore.rules` & `storage.rules`)
+## Local Setup
 
-Verify these cases in the **Firebase Emulator Suite** (`firebase emulators:start`) or **Firebase Console Rules Playground**:
-
-### Firestore (`firestore.rules`)
-- [ ] **Unauthenticated:** Denied read/write on `users`, `plots`, `bills`, `complaints`, `payments`, `announcements`, `listings` (only `appConfig/bootstrap` allows `get`).
-- [ ] **Users:** Resident A can `get` `users/{uidA}`; denied `get` on `users/{uidB}` and denied `list` on `users`. Admin can `get`/`list` all `users`.
-- [ ] **Privilege Escalation:** Resident A cannot `create` any `users` doc and cannot `update` `role`, `plotId`, `active`, `uid`, `email`, or `createdAt` on `users/{uidA}` (updating `fcmToken` or `name` succeeds).
-- [ ] **Plot-Scoped Reads:** Resident A (`plotId: "st1_p1"`) can read `bills`, `complaints`, and `payments` where `plotId == "st1_p1"`; denied reading documents where `plotId == "st2_p1"`.
-- [ ] **Resident Complaint Creation:** Resident A can `create` a complaint with `plotId == "st1_p1"`, `residentUid == uidA`, `status == "OPEN"`; denied if `plotId != "st1_p1"` or `status != "OPEN"`; denied `update`/`delete` on complaints.
-- [ ] **Inactive Resident (`active: false`):** Denied reading plot-scoped bills/complaints/payments and denied creating complaints.
-- [ ] **Admin-Only Writes:** Only `isAdmin()` (`users/{uid}.role == "admin"`) can write `bills`, `announcements`, `listings`, `plots`, `streets`, `amenities`, and update complaint statuses. Residents can read `announcements` and `listings` but are denied writes.
-
-### Storage (`storage.rules`)
-- [ ] **Resident Upload Paths:** Resident A (`plotId: "st1_p1"`) can upload `image/jpeg` (< 5 MB) to `complaints/st1_p1/...` and `receipts/st1_p1/...`; denied uploading to `complaints/st2_p1/...` or `receipts/st2_p1/...`.
-- [ ] **Type & Size Limits:** Uploading a non-image (e.g. `application/pdf` or `text/plain`) or an image > 5 MB is denied.
-- [ ] **Cross-Plot Read Isolation:** Resident A can read files under `complaints/st1_p1/...` and `receipts/st1_p1/...`, and is denied reading `complaints/st2_p1/...`.
-- [ ] **Admin Read Access:** Admin (`users/{uid}.role == "admin"`) can read all files across both `complaints/**` and `receipts/**`.
+1. **Prerequisites:** Android Studio (Ladybug+ / AGP 9.4+), JDK 17, Node.js 20 + Firebase CLI (for Cloud Functions & rules deployment).
+2. **Firebase Config:** Create a Firebase project, register Android package `com.kbgardens`, and place `google-services.json` at `app/google-services.json`.
+3. **Society Map Asset:** Place your exported master plan image at `app/src/main/assets/society_map.png`. Adjust normalized `(x, y)` coordinates (`0.0`–`1.0`) in `app/src/main/assets/society_map_markers.json` as needed.
+4. **First Admin Bootstrap (Production):**
+   Debug-only self-signup screens have been removed for production security. Create the initial Admin account via **Firebase Console**:
+   1. Enable **Email/Password** authentication and create your first admin user under **Authentication → Users** (copy the UID).
+   2. Create `users/{uid}` in Cloud Firestore with:
+      ```json
+      {
+        "uid": "<uid>",
+        "name": "Society Admin",
+        "email": "admin@kbgardens.pk",
+        "role": "admin",
+        "active": true,
+        "createdAt": 1700000000000
+      }
+      ```
+   3. Optional: create `appConfig/bootstrap` with `{ "adminInitialized": true, "adminUid": "<uid>" }`. On first Admin sign-in, `seed_plots.json` automatically seeds `plots`.
+5. **Firebase AI Logic & App Check Setup (No Paid Tier Enabled by Default):**
+   - App Check uses Play Integrity in release builds and Debug provider in debug builds. Register your release SHA-256 certificate and debug App Check token in **Firebase Console → Build → App Check**.
+   - Enable **Firebase AI Logic** with the **Gemini Developer API** (free tier compatible, `GenerativeBackend.googleAI()`). Do not enable Vertex AI / Blaze upgrades unless intentionally choosing a paid plan.
 
 ---
 
-## Building Locally
-Run a debug build and unit tests from the project root:
-```bash
-./gradlew assembleDebug testDebugUnitTest
-```
+## Build, ProGuard/R8 & Testing
+
+### Gradle Commands
+- **Debug APK + Unit Tests:**
+  ```bash
+  ./gradlew assembleDebug testDebugUnitTest
+  ```
+- **Minified & Resource-Shrunk Release APK (ProGuard/R8):**
+  Release builds enable `isMinifyEnabled = true` and `isShrinkResources = true` using `app/proguard-rules.pro` (preserving Firestore POJOs in `com.kbgardens.data.model.**`, Firebase AI Logic, ML Kit, Coil, Lottie, and stripping `android.util.Log` calls):
+  ```bash
+  ./gradlew assembleRelease testDebugUnitTest
+  ```
+- For Play Store release distribution, configure your `signingConfigs` keystore in `app/build.gradle.kts` (or Android Studio **Build → Generate Signed App Bundle / APK**) and register the upload/Play App Signing SHA-256 fingerprints in Firebase Project Settings & App Check.
+
+---
+
+## Firebase & Cloud Functions Deployment
+
+1. **Install & Configure Gateway Secrets:**
+   The online payment gateway (`functions/gateway/PaymentGateway.js`) reads credentials from Firebase Secret Manager (`HmacHostedGateway` by default; swap `createPaymentGateway` in `functions/gateway/index.js` when connecting JazzCash, EasyPaisa, PayFast, or Safepay):
+   ```bash
+   cd functions
+   npm install
+   cd ..
+
+   firebase login
+   firebase use <your-project-id>
+
+   firebase functions:secrets:set PAYMENT_GATEWAY_API_KEY
+   firebase functions:secrets:set PAYMENT_GATEWAY_SECRET_KEY
+   firebase functions:secrets:set PAYMENT_GATEWAY_WEBHOOK_SECRET
+   ```
+2. **Deploy Security Rules, Functions, and Scheduled Jobs:**
+   > **Note:** Deploying Cloud Functions (`createPayment`, `paymentGatewayWebhook`, FCM triggers, and `sendDueBillReminders` scheduled daily at `09:00 Asia/Karachi`) requires the Firebase **Blaze** billing plan.
+   ```bash
+   firebase deploy --only firestore:rules,storage,functions
+   ```
+
+---
+
+## Verification Checklists
+
+### Security Rules (`firestore.rules` & `storage.rules`)
+- Unauthenticated users cannot read/write `users`, `plots`, `bills`, `payments`, `complaints`, `announcements`, `listings`, or `listingInquiries`.
+- Residents can read/create only their own `plotId`-scoped bills (`UNPAID -> PENDING` on `status` field only), payments (`PENDING`), complaints (`OPEN`), and `NEW` listing inquiries; `active == false` blocks resident access.
+- Storage restricts resident image uploads (`<= 5 MB`, `image/*`) to `complaints/{plotId}/...` and `receipts/{plotId}/...`.
+
+### Role Acceptance Checklist (Test on Connected Device / Emulator)
+- **Admin:** Sign in -> verify `plots` seeded -> create/edit/deactivate resident -> create single & bulk bills (confirm >40% anomaly warning on single form) -> configure payment settings -> approve & reject pending receipts -> update complaint status (`OPEN` -> `IN_PROGRESS` -> `RESOLVED`) and verify AI triage suggestion badge -> publish announcement -> mark map plot `AVAILABLE_FOR_SALE` -> create listing & respond to inquiry.
+- **Resident:** Sign in -> toggle EN/UR (RTL) and Dark mode -> inspect dashboard billing totals, anomaly banner, and announcements -> pay bill via Manual Receipt with ML Kit OCR pre-fill + Lottie confirmation -> test Online Gateway Custom Tab + webhook update -> download/share PDF receipt -> submit complaint and confirm AI triage suggestion -> pan/zoom map, open amenity bottom sheets, view for-sale plots -> run Investment questionnaire & send inquiry -> ask AI Assistant in English and Urdu, and verify refusal for other residents' bills/plots.

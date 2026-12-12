@@ -1,9 +1,11 @@
 package com.kbgardens.ui.screens
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +17,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -24,24 +29,33 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kbgardens.R
 import com.kbgardens.data.model.Complaint
 import com.kbgardens.data.model.User
 import com.kbgardens.ui.announcements.AnnouncementsViewModel
 import com.kbgardens.ui.bills.BillFormatters
 import com.kbgardens.ui.bills.ResidentBillsViewModel
 import com.kbgardens.ui.complaints.ResidentComplaintsViewModel
+import com.kbgardens.ui.settings.AppPreferencesState
+import com.kbgardens.ui.settings.AppPreferencesViewModel
+import com.kbgardens.ui.settings.kbString
 
 /**
  * Dashboard screen for authenticated KB Gardens residents showing live billing dues,
@@ -51,12 +65,17 @@ import com.kbgardens.ui.complaints.ResidentComplaintsViewModel
 @Composable
 fun ResidentHomeScreen(
     currentUser: User?,
+    preferences: AppPreferencesState,
+    appPreferencesViewModel: AppPreferencesViewModel,
     residentBillsViewModel: ResidentBillsViewModel,
     residentComplaintsViewModel: ResidentComplaintsViewModel,
     announcementsViewModel: AnnouncementsViewModel,
     onOpenBills: () -> Unit,
     onOpenBillDetail: (String) -> Unit,
+    onOpenPaymentHistory: () -> Unit,
+    onOpenSocietyMap: () -> Unit,
     onOpenComplaints: () -> Unit,
+    onOpenAiAssistant: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val billsUiState by residentBillsViewModel.uiState.collectAsStateWithLifecycle()
@@ -67,16 +86,37 @@ fun ResidentHomeScreen(
     }
     val summary = billsUiState.summary
     val (warnContainer, onWarnContainer, _) = warningColors()
+    val isCurrentlyDark = AppPreferencesViewModel.resolveDarkTheme(
+        themeMode = preferences.themeMode,
+        isSystemDark = isSystemInDarkTheme()
+    )
+    var showAppearanceDialog by remember { mutableStateOf(false) }
+
+    if (showAppearanceDialog) {
+        AppearanceAndLanguageDialog(
+            preferences = preferences,
+            onSelectLanguage = appPreferencesViewModel::setLanguage,
+            onSelectThemeMode = appPreferencesViewModel::setThemeMode,
+            onDismiss = { showAppearanceDialog = false }
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("KB Gardens — Resident") },
+                title = { Text(kbString(R.string.resident_portal_title)) },
                 actions = {
+                    LanguageAndThemeTopActions(
+                        preferences = preferences,
+                        isCurrentlyDark = isCurrentlyDark,
+                        onToggleLanguage = appPreferencesViewModel::toggleLanguage,
+                        onToggleTheme = { appPreferencesViewModel.toggleDarkMode(isCurrentlyDark) },
+                        onOpenSettingsDialog = { showAppearanceDialog = true }
+                    )
                     IconButton(onClick = onSignOut) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Sign Out"
+                            contentDescription = kbString(R.string.cd_sign_out)
                         )
                     }
                 },
@@ -88,14 +128,24 @@ fun ResidentHomeScreen(
             )
         }
     ) { innerPadding ->
-        Column(
+        PullToRefreshBox(
+            isRefreshing = billsUiState.isRefreshing || complaintsUiState.isRefreshing,
+            onRefresh = {
+                residentBillsViewModel.refresh()
+                residentComplaintsViewModel.refresh()
+                announcementsViewModel.refresh()
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
@@ -212,6 +262,11 @@ fun ResidentHomeScreen(
                         )
                     }
 
+                    if (billsUiState.anomalyAlerts.isNotEmpty()) {
+                        val firstAlert = billsUiState.anomalyAlerts.values.first()
+                        BillAnomalyBanner(alert = firstAlert)
+                    }
+
                     Button(
                         onClick = onOpenBills,
                         modifier = Modifier.fillMaxWidth()
@@ -223,6 +278,19 @@ fun ResidentHomeScreen(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenPaymentHistory,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Payment History & Receipts")
                     }
                 }
             }
@@ -246,8 +314,52 @@ fun ResidentHomeScreen(
                     BillSummaryCard(
                         bill = bill,
                         showPlotLocation = false,
+                        anomalyAlert = bill.id?.let(billsUiState.anomalyAlerts::get),
                         onClick = { bill.id?.let(onOpenBillDetail) }
                     )
+                }
+            }
+
+            Card(
+                onClick = onOpenAiAssistant,
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = kbString(R.string.ai_assistant_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                    Text(
+                        text = kbString(R.string.ai_assistant_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Button(onClick = onOpenAiAssistant) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(kbString(R.string.open_ai_assistant))
+                    }
                 }
             }
 
@@ -299,7 +411,7 @@ fun ResidentHomeScreen(
             }
 
             Text(
-                text = "Society Announcements",
+                text = kbString(R.string.society_announcements),
                 style = MaterialTheme.typography.titleMedium
             )
 
@@ -310,7 +422,7 @@ fun ResidentHomeScreen(
                 announcementsUiState.announcements.isEmpty() -> {
                     PlaceholderModuleCard(
                         title = "No Announcements Yet",
-                        description = "Official KB Gardens notices from administration will appear here automatically."
+                        description = kbString(R.string.empty_announcements)
                     )
                 }
                 else -> {
@@ -320,10 +432,52 @@ fun ResidentHomeScreen(
                 }
             }
 
-            PlaceholderModuleCard(
-                title = "Society Map & Profile",
-                description = "Explore St#1–St#11 plot layout, amenities, and your resident profile."
-            )
+            Card(
+                onClick = onOpenSocietyMap,
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Map,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = kbString(R.string.interactive_society_map),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Text(
+                        text = "Explore the master plan, tap Masjid, School, Dispensary, Gym, Library, Parking & Main Gate, and view highlighted plots for sale.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Button(
+                        onClick = onOpenSocietyMap,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text(kbString(R.string.open_society_map))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
         }
     }
 }

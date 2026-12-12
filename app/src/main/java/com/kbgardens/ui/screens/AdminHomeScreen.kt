@@ -1,5 +1,6 @@
 package com.kbgardens.ui.screens
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +15,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -32,10 +36,18 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.kbgardens.R
 import com.kbgardens.data.model.User
+import com.kbgardens.ui.settings.AppPreferencesState
+import com.kbgardens.ui.settings.AppPreferencesViewModel
+import com.kbgardens.ui.settings.kbString
 
 /**
  * Administration dashboard screen for KB Gardens administrators.
@@ -44,24 +56,51 @@ import com.kbgardens.data.model.User
 @Composable
 fun AdminHomeScreen(
     currentUser: User?,
+    preferences: AppPreferencesState,
+    appPreferencesViewModel: AppPreferencesViewModel,
     isSeedingPlots: Boolean,
     plotSeedStatus: String?,
     onOpenResidents: () -> Unit,
     onOpenBills: () -> Unit,
+    onOpenPayments: () -> Unit,
+    onOpenPaymentSettings: () -> Unit,
     onOpenComplaints: () -> Unit,
     onOpenAnnouncements: () -> Unit,
+    onOpenSocietyMap: () -> Unit,
     onSeedPlots: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val isCurrentlyDark = AppPreferencesViewModel.resolveDarkTheme(
+        themeMode = preferences.themeMode,
+        isSystemDark = isSystemInDarkTheme()
+    )
+    var showAppearanceDialog by remember { mutableStateOf(false) }
+
+    if (showAppearanceDialog) {
+        AppearanceAndLanguageDialog(
+            preferences = preferences,
+            onSelectLanguage = appPreferencesViewModel::setLanguage,
+            onSelectThemeMode = appPreferencesViewModel::setThemeMode,
+            onDismiss = { showAppearanceDialog = false }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("KB Gardens — Admin") },
+                title = { Text(kbString(R.string.admin_portal_title)) },
                 actions = {
+                    LanguageAndThemeTopActions(
+                        preferences = preferences,
+                        isCurrentlyDark = isCurrentlyDark,
+                        onToggleLanguage = appPreferencesViewModel::toggleLanguage,
+                        onToggleTheme = { appPreferencesViewModel.toggleDarkMode(isCurrentlyDark) },
+                        onOpenSettingsDialog = { showAppearanceDialog = true }
+                    )
                     IconButton(onClick = onSignOut) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = "Sign Out"
+                            contentDescription = kbString(R.string.cd_sign_out)
                         )
                     }
                 },
@@ -323,10 +362,134 @@ fun AdminHomeScreen(
                 }
             }
 
-            PlaceholderModuleCard(
-                title = "Collections Summary",
-                description = "Monitor paid, pending, and outstanding collections across society."
-            )
+            Card(
+                onClick = onOpenPayments,
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Payments,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = "Payments & Verification",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Text(
+                        text = "Inspect uploaded payment receipts in the pending queue, approve to mark bills PAID (issuing PDF receipts), or reject with a reason.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Button(onClick = onOpenPayments) {
+                        Text("Review Payments")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Card(
+                onClick = onOpenPaymentSettings,
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalance,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = "Payment Account Settings",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Text(
+                        text = "Configure society Bank Transfer, Raast, and Mobile Wallet account details displayed to residents on bills.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    OutlinedButton(onClick = onOpenPaymentSettings) {
+                        Text("Configure Accounts")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Card(
+                onClick = onOpenSocietyMap,
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Map,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = "Interactive Society Map",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                    Text(
+                        text = "View the society master plan, inspect amenities, and mark plots as AVAILABLE_FOR_SALE for residents.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Button(onClick = onOpenSocietyMap) {
+                        Text("Open Society Map")
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
         }
     }
 }

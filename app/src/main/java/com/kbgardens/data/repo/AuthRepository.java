@@ -15,20 +15,17 @@ import com.google.firebase.functions.FirebaseFunctions;
 import com.google.firebase.functions.FirebaseFunctionsException;
 import com.google.firebase.functions.HttpsCallableResult;
 import com.google.firebase.messaging.FirebaseMessaging;
-import com.kbgardens.BuildConfig;
 import com.kbgardens.data.model.User;
 
-import java.util.HashMap;
 import java.util.Map;
 
 /**
  * Java repository handling Firebase Authentication, password resets,
- * profile resolution, and debug-only initial admin setup.
+ * profile resolution, and FCM token sync.
  */
 public class AuthRepository {
 
     private static final String FN_GET_ADMIN_SETUP_STATUS = "getAdminSetupStatus";
-    private static final String FN_INITIALIZE_FIRST_ADMIN = "initializeFirstAdmin";
 
     /**
      * Exception raised when Firebase Auth succeeds but no {@code users/{uid}}
@@ -184,7 +181,10 @@ public class AuthRepository {
                                 if (!profileTask.isSuccessful()) {
                                     getAuth().signOut();
                                     Exception ex = profileTask.getException();
-                                    return Tasks.forException(ex != null ? ex : new IllegalStateException("Unable to load user profile."));
+                                    Throwable cause = ex != null && ex.getCause() != null ? ex.getCause() : ex;
+                                    return Tasks.forException(cause instanceof Exception
+                                            ? (Exception) cause
+                                            : new IllegalStateException("Unable to load user profile.", cause));
                                 }
                                 User user = profileTask.getResult();
                                 if (user == null) {
@@ -210,150 +210,6 @@ public class AuthRepository {
     @NonNull
     public Task<Void> sendPasswordResetEmail(@NonNull String email) {
         return getAuth().sendPasswordResetEmail(email.trim());
-    }
-
-    /**
-     * Temporary debug-only helper that creates the first admin account using
-     * Firebase Auth and writes {@code users/{uid}} with {@code role: "admin"}.
-     *
-     * <p>Tries the {@code initializeFirstAdmin} Cloud Function first when deployed;
-     * if the function is not deployed ({@code NOT_FOUND}), falls back to writing the
-     * {@code users/{uid}} document directly in debug builds.
-     */
-    @NonNull
-    public Task<User> createDebugFirstAdmin(
-            @NonNull String name,
-            @NonNull String email,
-            @NonNull String password
-    ) {
-        if (!BuildConfig.DEBUG) {
-            return Tasks.forException(new SecurityException("First-time debug admin setup is disabled in release builds."));
-        }
-
-        String trimmedName = name.trim();
-        String trimmedEmail = email.trim();
-
-        return getAuth()
-                .createUserWithEmailAndPassword(trimmedEmail, password)
-                .continueWithTask(authTask -> {
-                    if (!authTask.isSuccessful()) {
-                        Exception ex = authTask.getException();
-                        return Tasks.forException(ex != null ? ex : new IllegalStateException("Failed to create Firebase Auth account."));
-                    }
-                    AuthResult authResult = authTask.getResult();
-                    FirebaseUser firebaseUser = authResult != null ? authResult.getUser() : null;
-                    if (firebaseUser == null) {
-                        return Tasks.forException(new IllegalStateException("Created user session is unavailable."));
-                    }
-
-                    Map<String, Object> payload = new HashMap<>();
-                    payload.put("name", trimmedName);
-
-                    return getFunctions()
-                            .getHttpsCallable(FN_INITIALIZE_FIRST_ADMIN)
-                            .call(payload)
-                            .continueWithTask(fnTask -> {
-                                if (fnTask.isSuccessful()) {
-                                    return firebaseUser.getIdToken(true)
-                                            .continueWithTask(tokenTask ->
-                                                    firestoreRepository.getUserProfile(firebaseUser.getUid())
-                                                            .continueWith(profileTask -> {
-                                                                if (profileTask.isSuccessful() && profileTask.getResult() != null) {
-                                                                    return profileTask.getResult();
-                                                                }
-                                                                return buildUserFromCallableResult(
-                                                                        fnTask.getResult(),
-                                                                        firebaseUser.getUid(),
-                                                                        trimmedName,
-                                                                        trimmedEmail
-                                                                );
-                                                            })
-                                            );
-                                }
-
-                                Exception fnException = fnTask.getException();
-                                boolean functionNotDeployed = fnException instanceof FirebaseFunctionsException
-                                        && ((FirebaseFunctionsException) fnException).getCode() == FirebaseFunctionsException.Code.NOT_FOUND;
-
-                                if (functionNotDeployed) {
-                                    User adminUser = new User(
-                                            firebaseUser.getUid(),
-                                            trimmedName,
-                                            trimmedEmail,
-                                            null,
-                                            null,
-                                            User.ROLE_ADMIN,
-                                            null,
-                                            null,
-                                            true,
-                                            System.currentTimeMillis()
-                                    );
-                                    return firestoreRepository.saveUserProfile(adminUser)
-                                            .continueWithTask(saveTask -> {
-                                                if (!saveTask.isSuccessful()) {
-                                                    Exception saveEx = saveTask.getException();
-                                                    return firebaseUser.delete().continueWithTask(ignored -> {
-                                                        getAuth().signOut();
-                                                        return Tasks.forException(saveEx != null
-                                                                ? saveEx
-                                                                : new IllegalStateException("Failed to write admin profile to Firestore."));
-                                                    });
-                                                }
-                                                return Tasks.forResult(adminUser);
-                                            });
-                                }
-
-                                return firebaseUser.delete()
-                                        .continueWithTask(ignored -> {
-                                            getAuth().signOut();
-                                            return Tasks.forException(fnException != null
-                                                    ? fnException
-                                                    : new IllegalStateException("Failed to assign admin role on server."));
-                                        });
-                            });
-                });
-    }
-
-    @NonNull
-    private User buildUserFromCallableResult(
-            @Nullable HttpsCallableResult callableResult,
-            @NonNull String uid,
-            @NonNull String fallbackName,
-            @NonNull String fallbackEmail
-    ) {
-        long createdAt = System.currentTimeMillis();
-        String resolvedName = fallbackName;
-        String resolvedEmail = fallbackEmail;
-
-        Object rawData = callableResult != null ? callableResult.getData() : null;
-        if (rawData instanceof Map<?, ?>) {
-            Map<?, ?> map = (Map<?, ?>) rawData;
-            Object nameVal = map.get("name");
-            Object emailVal = map.get("email");
-            Object createdAtVal = map.get("createdAt");
-            if (nameVal instanceof String) {
-                resolvedName = (String) nameVal;
-            }
-            if (emailVal instanceof String) {
-                resolvedEmail = (String) emailVal;
-            }
-            if (createdAtVal instanceof Number) {
-                createdAt = ((Number) createdAtVal).longValue();
-            }
-        }
-
-        return new User(
-                uid,
-                resolvedName,
-                resolvedEmail,
-                null,
-                null,
-                User.ROLE_ADMIN,
-                null,
-                null,
-                true,
-                createdAt
-        );
     }
 
     /**

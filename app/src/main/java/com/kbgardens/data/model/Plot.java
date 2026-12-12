@@ -9,6 +9,7 @@ public class Plot {
     public static final String STATUS_OCCUPIED = "OCCUPIED";
     public static final String STATUS_VACANT = "VACANT";
     public static final String STATUS_FOR_SALE = "FOR_SALE";
+    public static final String STATUS_AVAILABLE_FOR_SALE = "AVAILABLE_FOR_SALE";
 
     private String id;
     private String plotNumber;
@@ -18,6 +19,8 @@ public class Plot {
     private String status;
     private String residentUid;
     private String residentName;
+    private double salePricePkr;
+    private String saleNotes;
 
     /** Required empty constructor for Firestore deserialization. */
     public Plot() {
@@ -105,5 +108,21 @@ public class Plot {
 
     public void setResidentName(String residentName) {
         this.residentName = residentName;
+    }
+
+    public double getSalePricePkr() {
+        return salePricePkr;
+    }
+
+    public void setSalePricePkr(double salePricePkr) {
+        this.salePricePkr = salePricePkr;
+    }
+
+    public String getSaleNotes() {
+        return saleNotes;
+    }
+
+    public void setSaleNotes(String saleNotes) {
+        this.saleNotes = saleNotes;
     }
 }

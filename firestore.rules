@@ -27,7 +27,7 @@ service cloud.firestore {
     function isActiveResident() {
       return userDocExists() &&
         currentUserDoc().data.role == 'resident' &&
-        currentUserDoc().data.active == true;
+        currentUserDoc().data.active != false;
     }
 
     function matchesResidentPlot(plotId) {
@@ -41,6 +41,18 @@ service cloud.firestore {
     match /appConfig/bootstrap {
       allow get: if true;
       allow list, write: if false;
+    }
+
+    // Society payment account details & FAQ:
+    // Signed-in users can read; only admins can configure.
+    match /appConfig/paymentSettings {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /appConfig/societyFaq {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     // User profiles:
@@ -68,16 +80,26 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Plots: Admins manage all plots; residents can read only their assigned plot.
+    // Plots: Admins manage all plots; active residents can read their assigned plot
+    // and any plots marked AVAILABLE_FOR_SALE / FOR_SALE for the interactive society map.
     match /plots/{plotId} {
-      allow read: if isAdmin() || matchesResidentPlot(plotId);
+      allow read: if isAdmin() ||
+        matchesResidentPlot(plotId) ||
+        (isActiveResident() && resource.data.status in ['AVAILABLE_FOR_SALE', 'FOR_SALE']);
       allow write: if isAdmin();
     }
 
-    // Bills: Only admins write bills; residents can read only bills matching their plotId.
+    // Bills: Admins manage all bills; residents can read their plot's bills and
+    // transition an UNPAID bill to PENDING upon submitting a manual payment.
     match /bills/{billId} {
       allow read: if isAdmin() || matchesResidentPlot(resource.data.plotId);
-      allow write: if isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        matchesResidentPlot(resource.data.plotId) &&
+        resource.data.status == 'UNPAID' &&
+        request.resource.data.status == 'PENDING' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+      );
     }
 
     // Payments: Residents can read/create PENDING payments only for their own plotId; admins review.
@@ -108,6 +130,16 @@ service cloud.firestore {
     match /listings/{listingId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();
+    }
+
+    // Listing inquiries: Active residents can submit NEW inquiries and read their own;
+    // Admins can read and update/manage all inquiries.
+    match /listingInquiries/{inquiryId} {
+      allow read: if isAdmin() || (isActiveResident() && resource.data.residentUid == request.auth.uid);
+      allow create: if isActiveResident() &&
+        request.resource.data.residentUid == request.auth.uid &&
+        request.resource.data.status == 'NEW';
+      allow update, delete: if isAdmin();
     }
 
     // Society reference collections (streets & amenities): signed-in read, admin-only write.

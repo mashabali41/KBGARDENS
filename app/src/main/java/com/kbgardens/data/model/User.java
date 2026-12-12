@@ -17,7 +17,7 @@ public class User {
     private String role;
     private String plotId;
     private String fcmToken;
-    private boolean active;
+    private boolean active = true;
     private long createdAt;
 
     /** Required empty constructor for Firestore deserialization. */

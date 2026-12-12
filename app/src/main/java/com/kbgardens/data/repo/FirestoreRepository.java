@@ -30,6 +30,7 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Central Java data-access layer wrapping Cloud Firestore collections.
@@ -40,6 +41,7 @@ public class FirestoreRepository {
 
     public static final String COLLECTION_APP_CONFIG = "appConfig";
     public static final String DOC_BOOTSTRAP = "bootstrap";
+    public static final String DOC_PAYMENT_SETTINGS = "paymentSettings";
     public static final String COLLECTION_USERS = "users";
     public static final String COLLECTION_PLOTS = "plots";
     public static final String COLLECTION_BILLS = "bills";
@@ -47,6 +49,7 @@ public class FirestoreRepository {
     public static final String COLLECTION_COMPLAINTS = "complaints";
     public static final String COLLECTION_ANNOUNCEMENTS = "announcements";
     public static final String COLLECTION_LISTINGS = "listings";
+    public static final String COLLECTION_LISTING_INQUIRIES = "listingInquiries";
     public static final String COLLECTION_STREETS = "streets";
     public static final String COLLECTION_AMENITIES = "amenities";
 
@@ -104,11 +107,20 @@ public class FirestoreRepository {
                 .document(uid)
                 .get()
                 .continueWith(task -> {
+                    if (!task.isSuccessful()) {
+                        Exception ex = task.getException();
+                        throw ex != null ? ex : new IllegalStateException("Unable to load user profile.");
+                    }
                     DocumentSnapshot snapshot = task.getResult();
                     if (snapshot != null && snapshot.exists()) {
                         User user = snapshot.toObject(User.class);
-                        if (user != null && user.getUid() == null) {
-                            user.setUid(snapshot.getId());
+                        if (user != null) {
+                            if (user.getUid() == null || user.getUid().trim().isEmpty()) {
+                                user.setUid(snapshot.getId());
+                            }
+                            if (user.getRole() != null) {
+                                user.setRole(user.getRole().trim().toLowerCase(Locale.US));
+                            }
                         }
                         return user;
                     }

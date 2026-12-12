@@ -1,5 +1,6 @@
 package com.kbgardens
 
+import com.google.android.gms.tasks.RuntimeExecutionException
 import com.kbgardens.data.model.User
 import com.kbgardens.ui.auth.AuthViewModel
 import org.junit.Assert.assertEquals
@@ -8,61 +9,22 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.ExecutionException
 
 /**
- * Unit tests for First Admin setup validation and role verification helpers.
+ * Unit tests for authentication validation and role verification helpers.
  */
 class AuthValidationTest {
 
     @Test
-    fun validateFirstAdminInput_acceptsValidAdminRegistration() {
-        val error = AuthViewModel.validateFirstAdminInput(
-            name = "Tariq Mahmood",
-            email = "admin@kbgardens.pk",
-            password = "StrongPassword123",
-            confirmPassword = "StrongPassword123"
-        )
-        assertNull(error)
+    fun validateLoginInput_acceptsValidCredentials() {
+        assertNull(AuthViewModel.validateLoginInput("resident@kbgardens.pk", "StrongPassword123"))
     }
 
     @Test
-    fun validateFirstAdminInput_rejectsMismatchedPasswords() {
-        val error = AuthViewModel.validateFirstAdminInput(
-            name = "Tariq Mahmood",
-            email = "admin@kbgardens.pk",
-            password = "StrongPassword123",
-            confirmPassword = "DifferentPassword"
-        )
-        assertNotNull(error)
-        assertEquals("Passwords do not match.", error)
-    }
-
-    @Test
-    fun validateFirstAdminInput_rejectsShortPasswordAndInvalidEmail() {
-        assertNotNull(
-            AuthViewModel.validateFirstAdminInput(
-                name = "A",
-                email = "admin@kbgardens.pk",
-                password = "StrongPassword123",
-                confirmPassword = "StrongPassword123"
-            )
-        )
-        assertNotNull(
-            AuthViewModel.validateFirstAdminInput(
-                name = "Tariq Mahmood",
-                email = "not-an-email",
-                password = "StrongPassword123",
-                confirmPassword = "StrongPassword123"
-            )
-        )
-        assertNotNull(
-            AuthViewModel.validateFirstAdminInput(
-                name = "Tariq Mahmood",
-                email = "admin@kbgardens.pk",
-                password = "short",
-                confirmPassword = "short"
-            )
-        )
+    fun validateLoginInput_rejectsInvalidEmailOrShortPassword() {
+        assertNotNull(AuthViewModel.validateLoginInput("not-an-email", "StrongPassword123"))
+        assertNotNull(AuthViewModel.validateLoginInput("resident@kbgardens.pk", "short"))
     }
 
     @Test
@@ -71,5 +33,14 @@ class AuthValidationTest {
         assertTrue(AuthViewModel.isSupportedRole(User.ROLE_RESIDENT))
         assertFalse(AuthViewModel.isSupportedRole("superadmin"))
         assertFalse(AuthViewModel.isSupportedRole(null))
+    }
+
+    @Test
+    fun mapErrorMessage_unwrapsExecutionAndRuntimeExceptions() {
+        val wrapped = RuntimeExecutionException(
+            ExecutionException(IllegalStateException("Profile fetch rejected"))
+        )
+        val message = AuthViewModel.mapErrorMessage(wrapped)
+        assertEquals("Profile fetch rejected", message)
     }
 }

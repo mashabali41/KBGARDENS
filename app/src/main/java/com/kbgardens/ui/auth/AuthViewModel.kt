@@ -3,10 +3,12 @@ package com.kbgardens.ui.auth
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.android.gms.tasks.RuntimeExecutionException
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.functions.FirebaseFunctionsException
-import com.kbgardens.BuildConfig
+import java.util.concurrent.ExecutionException
 import com.kbgardens.data.model.User
 import com.kbgardens.data.repo.AuthRepository
 import com.kbgardens.data.repo.FirestoreRepository
@@ -37,8 +39,7 @@ sealed interface AppDestinationState {
 }
 
 /**
- * UI state holder for authentication, forgot-password flow, debug-only first-admin
- * setup, and automatic admin plot seeding.
+ * UI state holder for authentication, forgot-password flow, and automatic admin plot seeding.
  */
 data class AuthUiState(
     val destinationState: AppDestinationState = AppDestinationState.Checking,
@@ -46,10 +47,6 @@ data class AuthUiState(
     val loginPassword: String = "",
     val loginEmailError: String? = null,
     val loginPasswordError: String? = null,
-    val adminName: String = "",
-    val adminEmail: String = "",
-    val adminPassword: String = "",
-    val adminConfirmPassword: String = "",
     val isSubmitting: Boolean = false,
     val errorMessage: String? = null,
     val showForgotPasswordDialog: Boolean = false,
@@ -64,7 +61,7 @@ data class AuthUiState(
 /**
  * ViewModel managing Firebase Auth session persistence, role-based routing via
  * {@code users/{uid}.role}, missing profile error handling, password reset emails,
- * temporary debug admin creation, and St#1–St#11 plot seeding.
+ * and St#1–St#11 plot seeding.
  */
 class AuthViewModel @JvmOverloads constructor(
     application: Application,
@@ -176,22 +173,6 @@ class AuthViewModel @JvmOverloads constructor(
         _uiState.update {
             it.copy(loginPassword = value, loginPasswordError = null, errorMessage = null)
         }
-    }
-
-    fun onAdminNameChanged(value: String) {
-        _uiState.update { it.copy(adminName = value, errorMessage = null) }
-    }
-
-    fun onAdminEmailChanged(value: String) {
-        _uiState.update { it.copy(adminEmail = value, errorMessage = null) }
-    }
-
-    fun onAdminPasswordChanged(value: String) {
-        _uiState.update { it.copy(adminPassword = value, errorMessage = null) }
-    }
-
-    fun onAdminConfirmPasswordChanged(value: String) {
-        _uiState.update { it.copy(adminConfirmPassword = value, errorMessage = null) }
     }
 
     fun clearError() {
@@ -344,64 +325,6 @@ class AuthViewModel @JvmOverloads constructor(
     }
 
     /**
-     * Temporary debug-only action creating the first admin account (email + password)
-     * and writing {@code users/{uid}} with {@code role: "admin"}.
-     */
-    fun registerDebugFirstAdmin() {
-        if (!BuildConfig.DEBUG) {
-            _uiState.update {
-                it.copy(errorMessage = "Temporary admin setup is only available in debug builds.")
-            }
-            return
-        }
-
-        val state = _uiState.value
-        val validationError = validateFirstAdminInput(
-            name = state.adminName,
-            email = state.adminEmail,
-            password = state.adminPassword,
-            confirmPassword = state.adminConfirmPassword
-        )
-        if (validationError != null) {
-            _uiState.update { it.copy(errorMessage = validationError) }
-            return
-        }
-
-        viewModelScope.launch {
-            _uiState.update { it.copy(isSubmitting = true, errorMessage = null) }
-            try {
-                val createdAdmin = authRepository.createDebugFirstAdmin(
-                    state.adminName,
-                    state.adminEmail,
-                    state.adminPassword
-                ).await()
-
-                _uiState.update {
-                    it.copy(
-                        isSubmitting = false,
-                        adminPassword = "",
-                        adminConfirmPassword = "",
-                        destinationState = AppDestinationState.Authenticated(createdAdmin)
-                    )
-                }
-                syncFcmTokenBestEffort()
-                seedPlotsIfNeeded()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        isSubmitting = false,
-                        adminPassword = "",
-                        adminConfirmPassword = "",
-                        errorMessage = mapErrorMessage(e)
-                    )
-                }
-            }
-        }
-    }
-
-    /**
      * Seeds sample plots for St#1 to St#11 from {@code assets/seed_plots.json}
      * if the {@code plots} collection is currently empty.
      */
@@ -461,23 +384,12 @@ class AuthViewModel @JvmOverloads constructor(
         internal fun isValidEmail(email: String): Boolean =
             EMAIL_REGEX.matches(email.trim())
 
-        internal fun validateFirstAdminInput(
-            name: String,
-            email: String,
-            password: String,
-            confirmPassword: String
-        ): String? {
-            if (name.trim().length < 2) {
-                return "Enter the administrator's full name (at least 2 characters)."
-            }
+        internal fun validateLoginInput(email: String, password: String): String? {
             if (!isValidEmail(email)) {
                 return "Enter a valid email address."
             }
             if (password.length < 8) {
                 return "Password must be at least 8 characters long."
-            }
-            if (password != confirmPassword) {
-                return "Passwords do not match."
             }
             return null
         }
@@ -485,29 +397,43 @@ class AuthViewModel @JvmOverloads constructor(
         internal fun isSupportedRole(role: String?): Boolean =
             role == User.ROLE_ADMIN || role == User.ROLE_RESIDENT
 
-        private fun mapErrorMessage(exception: Exception): String {
-            return when (exception) {
-                is FirebaseFunctionsException -> when (exception.code) {
+        internal fun mapErrorMessage(exception: Exception): String {
+            var current: Throwable = exception
+            while ((current is RuntimeExecutionException || current is ExecutionException) && current.cause != null) {
+                current = current.cause!!
+            }
+            return when (current) {
+                is FirebaseFunctionsException -> when (current.code) {
                     FirebaseFunctionsException.Code.NOT_FOUND ->
                         "Cloud Function is not deployed yet."
                     FirebaseFunctionsException.Code.UNAVAILABLE,
                     FirebaseFunctionsException.Code.DEADLINE_EXCEEDED ->
                         "Unable to reach Firebase Functions. Check your internet connection."
-                    else -> exception.message ?: "Server error during admin setup."
+                    else -> current.message ?: "Server error during sign-in."
                 }
-                is FirebaseAuthException -> when (exception.errorCode) {
+                is FirebaseFirestoreException -> when (current.code) {
+                    FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                        "Firestore permission denied loading your profile (users/{uid}). Deploy firestore.rules and check your user document."
+                    FirebaseFirestoreException.Code.UNAVAILABLE,
+                    FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
+                        "Unable to reach Cloud Firestore. Check your internet connection and try again."
+                    else -> current.localizedMessage ?: "Firestore error loading profile."
+                }
+                is FirebaseAuthException -> when (current.errorCode) {
                     "ERROR_INVALID_CREDENTIAL",
                     "ERROR_WRONG_PASSWORD",
                     "ERROR_USER_NOT_FOUND" -> "Invalid email or password."
                     "ERROR_EMAIL_ALREADY_IN_USE" -> "An account with this email already exists."
                     "ERROR_WEAK_PASSWORD" -> "Password is too weak. Use at least 8 characters."
-                    "ERROR_USER_DISABLED" -> "This account has been disabled."
+                    "ERROR_USER_DISABLED" -> "This account has been disabled in Firebase Authentication."
+                    "ERROR_OPERATION_NOT_ALLOWED" -> "Email/Password sign-in is disabled in Firebase Console Authentication."
+                    "ERROR_TOO_MANY_REQUESTS" -> "Too many failed attempts. Please wait a moment and try again."
                     "ERROR_INVALID_EMAIL" -> "Enter a valid email address."
-                    else -> exception.localizedMessage ?: "Authentication failed."
+                    else -> current.localizedMessage ?: "Authentication failed (${current.errorCode})."
                 }
                 is FirebaseNetworkException ->
                     "Network error. Please check your internet connection and try again."
-                else -> exception.localizedMessage ?: "An unexpected error occurred."
+                else -> current.localizedMessage ?: "An unexpected error occurred."
             }
         }
     }

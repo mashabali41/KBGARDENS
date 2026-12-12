@@ -26,9 +26,12 @@ android {
 
     buildTypes {
         release {
-            optimization {
-                enable = false
-            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 
@@ -64,18 +67,24 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
 
-    // Firebase BoM (Auth, Firestore, Functions, Storage, Messaging)
+    // Firebase BoM (Auth, Firestore, Functions, Storage, Messaging, AI Logic, App Check)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.functions)
     implementation(libs.firebase.storage)
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.ai)
+    implementation(libs.firebase.appcheck.playintegrity)
+    debugImplementation(libs.firebase.appcheck.debug)
 
-    // Coroutines Play Services & Coil
+    // Coroutines Play Services, Coil, Lottie, Chrome Custom Tabs & ML Kit OCR
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.lottie.compose)
+    implementation(libs.androidx.browser)
+    implementation(libs.mlkit.text.recognition)
 
     // Testing & Debug tooling
     testImplementation(libs.junit)

@@ -20,6 +20,11 @@ public class Complaint {
     public static final String CATEGORY_ROAD = "ROAD";
     public static final String CATEGORY_OTHER = "OTHER";
 
+    public static final String URGENCY_LOW = "LOW";
+    public static final String URGENCY_MEDIUM = "MEDIUM";
+    public static final String URGENCY_HIGH = "HIGH";
+    public static final String URGENCY_URGENT = "URGENT";
+
     /**
      * Single entry in a complaint's {@code statusHistory} array stored in Firestore.
      */
@@ -101,6 +106,10 @@ public class Complaint {
     private String photoUrl;
     private String status;
     private String adminRemarks;
+    private String urgency;
+    private String aiSuggestedCategory;
+    private String aiSuggestedUrgency;
+    private String aiTriageReason;
     private List<StatusHistoryEntry> statusHistory = new ArrayList<>();
     private long createdAt;
     private long updatedAt;
@@ -237,6 +246,38 @@ public class Complaint {
 
     public void setAdminRemarks(String adminRemarks) {
         this.adminRemarks = adminRemarks;
+    }
+
+    public String getUrgency() {
+        return urgency;
+    }
+
+    public void setUrgency(String urgency) {
+        this.urgency = urgency;
+    }
+
+    public String getAiSuggestedCategory() {
+        return aiSuggestedCategory;
+    }
+
+    public void setAiSuggestedCategory(String aiSuggestedCategory) {
+        this.aiSuggestedCategory = aiSuggestedCategory;
+    }
+
+    public String getAiSuggestedUrgency() {
+        return aiSuggestedUrgency;
+    }
+
+    public void setAiSuggestedUrgency(String aiSuggestedUrgency) {
+        this.aiSuggestedUrgency = aiSuggestedUrgency;
+    }
+
+    public String getAiTriageReason() {
+        return aiTriageReason;
+    }
+
+    public void setAiTriageReason(String aiTriageReason) {
+        this.aiTriageReason = aiTriageReason;
     }
 
     public List<StatusHistoryEntry> getStatusHistory() {
