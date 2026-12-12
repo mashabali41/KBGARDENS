@@ -1,0 +1,35 @@
+{
+  "societyName": "KB Gardens (Khuda Bakhsh Housing Project)",
+  "location": "Near DHA Phase 6, Islamabad",
+  "officeHours": "Monday to Saturday, 9:00 AM to 5:00 PM (closed on Sunday)",
+  "faqs": [
+    {
+      "q": "How do I pay my monthly utility or maintenance bills?",
+      "a": "Open the Bills tab, select an UNPAID bill, and tap Pay Now. You can pay online via the hosted gateway tab or transfer manually to the society's Bank, Raast, or Mobile Wallet account and upload your receipt image with Transaction ID."
+    },
+    {
+      "q": "How long does manual payment verification take?",
+      "a": "Society administration reviews submitted receipts in the pending queue, typically within 1 business day. Once approved, your bill status changes to PAID and an official PDF receipt is available for download or sharing."
+    },
+    {
+      "q": "When are bills issued and when are due-date reminders sent?",
+      "a": "Monthly Water, Electricity, Gas, and Maintenance bills are issued by administration with a due date shown on each bill. An automated reminder notification is sent 3 days before an unpaid bill's due date."
+    },
+    {
+      "q": "How do I submit and track a maintenance complaint?",
+      "a": "Open the Complaints tab, tap +, describe your issue (you can attach a photo), and submit. Administration updates complaint status from OPEN to IN_PROGRESS and RESOLVED with reply notes."
+    },
+    {
+      "q": "What amenities are available inside KB Gardens?",
+      "a": "KB Gardens features a Jamia Masjid, Model School, Medical Dispensary, Fitness & Gym Club, Community Library, Commercial & Visitor Parking, and a 24/7 guarded Main Gate across Streets St#1 to St#11. Open the Map tab to view locations and timings."
+    },
+    {
+      "q": "How can I check plots available for sale or send a listing inquiry?",
+      "a": "Available-for-sale plots are highlighted on the Map tab, and detailed admin-entered listings are available in the Invest tab where you can filter by budget, goal, and timeline and send an inquiry directly to administration."
+    },
+    {
+      "q": "Can I view bills, complaints, or plot ownership details of another resident?",
+      "a": "No. For resident privacy and security, each resident account can only access its own assigned plot's bills, payments, and complaints."
+    }
+  ]
+}

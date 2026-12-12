@@ -1,0 +1,65 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDocExists() {
+      return isSignedIn() &&
+        firestore.exists(/databases/(default)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Checks users/{uid}.role in Firestore to verify active administrator privileges.
+    function isAdmin() {
+      return userDocExists() &&
+        userData().role == 'admin' &&
+        userData().active != false;
+    }
+
+    function isActiveResident() {
+      return userDocExists() &&
+        userData().role == 'resident' &&
+        userData().active == true;
+    }
+
+    function matchesResidentPlot(plotId) {
+      return isActiveResident() &&
+        userData().plotId != null &&
+        userData().plotId == plotId;
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('image/.*');
+    }
+
+    // Admins can read all stored files across the bucket.
+    match /{allPaths=**} {
+      allow read: if isAdmin();
+    }
+
+    // Complaint photos: residents can read/upload images only under their own plotId path.
+    match /complaints/{plotId}/{fileName} {
+      allow read: if isAdmin() || matchesResidentPlot(plotId);
+      allow create, update: if matchesResidentPlot(plotId) && isValidImageUpload();
+      allow delete: if isAdmin();
+    }
+
+    // Payment receipt photos: residents can read/upload images only under their own plotId path.
+    match /receipts/{plotId}/{fileName} {
+      allow read: if isAdmin() || matchesResidentPlot(plotId);
+      allow create, update: if matchesResidentPlot(plotId) && isValidImageUpload();
+      allow delete: if isAdmin();
+    }
+  }
+}

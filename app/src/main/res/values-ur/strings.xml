@@ -1,0 +1,97 @@
+<resources>
+    <string name="app_name">کے بی گارڈنز</string>
+    <string name="society_subtitle">خدا بخش ہاؤسنگ پروجیکٹ</string>
+    <string name="logo_content_description">کے بی گارڈنز لوگو</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">ہوم</string>
+    <string name="nav_bills">بلز</string>
+    <string name="nav_complaints">شکایات</string>
+    <string name="nav_map">نقشہ</string>
+    <string name="nav_invest">سرمایہ کاری</string>
+
+    <!-- Top Bars & Actions -->
+    <string name="resident_portal_title">کے بی گارڈنز — رہائشی</string>
+    <string name="admin_portal_title">کے بی گارڈنز — ایڈمن</string>
+    <string name="my_utility_bills">میرے یوٹیلیٹی بلز</string>
+    <string name="utility_bills_title">یوٹیلیٹی بلز</string>
+    <string name="my_complaints_title">میری شکایات</string>
+    <string name="complaints_management_title">شکایات کا انتظام</string>
+    <string name="society_master_plan_title">سوسائٹی ماسٹر پلان</string>
+    <string name="invest_title">سرمایہ کاری اور فہرستیں</string>
+    <string name="payment_history_title">ادائیگی کی تاریخ</string>
+    <string name="payments_verification_title">ادائیگیاں اور تصدیق</string>
+    <string name="payment_account_settings_title">ادائیگی اکاؤنٹ کی ترتیبات</string>
+
+    <!-- Preferences (Language & Theme) -->
+    <string name="appearance_language_title">زبان اور ظاہری شکل</string>
+    <string name="language_label">زبان</string>
+    <string name="language_english">English</string>
+    <string name="language_urdu">اردو</string>
+    <string name="theme_label">تھیم</string>
+    <string name="theme_system">سسٹم</string>
+    <string name="theme_light">لائٹ</string>
+    <string name="theme_dark">ڈارک</string>
+    <string name="cd_toggle_language">انگریزی اور اردو کے درمیان زبان تبدیل کریں</string>
+    <string name="cd_toggle_theme">لائٹ یا ڈارک تھیم تبدیل کریں</string>
+    <string name="cd_sign_out">سائن آؤٹ</string>
+    <string name="cd_back">واپس جائیں</string>
+
+    <!-- Resident Dashboard & Bills -->
+    <string name="billing_summary">بلنگ کا خلاصہ</string>
+    <string name="total_due">کل واجب الادا</string>
+    <string name="overdue">تاخیر شدہ</string>
+    <string name="next_due_date">اگلی آخری تاریخ</string>
+    <string name="no_unpaid_bills">کوئی غیر ادا شدہ بل نہیں</string>
+    <string name="view_all_bills">تمام یوٹیلیٹی بلز دیکھیں</string>
+    <string name="payment_history_receipts">ادائیگی کی تاریخ اور رسیدیں</string>
+    <string name="upcoming_overdue_bills">آنے والے اور تاخیر شدہ بلز</string>
+    <string name="see_all">سب دیکھیں</string>
+    <string name="open_complaints">شکایات کھولیں</string>
+    <string name="society_announcements">سوسائٹی کے اعلانات</string>
+    <string name="interactive_society_map">انٹرایکٹو سوسائٹی نقشہ</string>
+    <string name="open_society_map">سوسائٹی نقشہ کھولیں</string>
+    <string name="pay_now">ابھی ادا کریں</string>
+    <string name="resubmit">دوبارہ جمع کریں</string>
+    <string name="pdf_receipt">پی ڈی ایف رسید</string>
+    <string name="swipe_hint_resident">ادائیگی کے لیے دائیں سوائپ کریں، تفصیلات کے لیے بائیں</string>
+    <string name="swipe_hint_admin">ترمیم کے لیے دائیں سوائپ کریں، حذف کرنے کے لیے بائیں</string>
+
+    <!-- Payment Success -->
+    <string name="payment_submitted_title">ادائیگی جمع ہو گئی!</string>
+    <string name="payment_submitted_subtitle">آپ کی ادائیگی کی رسید اپ لوڈ ہو گئی ہے۔ بل اب ایڈمن کی تصدیق کے لیے زیر التواء ہے۔</string>
+    <string name="done">مکمل</string>
+
+    <!-- Common Feedback States -->
+    <string name="retry">دوبارہ کوشش کریں</string>
+    <string name="no_plot_assigned">آپ کے پروفائل کو ابھی کوئی پلاٹ تفویض نہیں کیا گیا۔ انتظامیہ سے رابطہ کریں۔</string>
+    <string name="empty_unpaid_bills">کوئی غیر ادا شدہ بل نہیں۔ آپ کا تمام حساب صاف ہے!</string>
+    <string name="empty_pending_bills">تصدیق کے لیے کوئی بل زیر التواء نہیں۔</string>
+    <string name="empty_paid_bills">ابھی تک کوئی ادا شدہ بل درج نہیں ہے۔</string>
+    <string name="empty_complaints_all">ابھی تک کوئی شکایت درج نہیں کرائی گئی</string>
+    <string name="empty_announcements">انتظامیہ کے سرکاری اعلانات یہاں خود بخود ظاہر ہوں گے۔</string>
+    <string name="empty_invest_listings">اس وقت سرمایہ کاری کے لیے کوئی پلاٹ یا فہرست دستیاب نہیں ہے۔</string>
+
+    <!-- Invest -->
+    <string name="invest_subtitle">کے بی گارڈنز کی جائیدادیں اور فروخت کے لیے دستیاب پلاٹس دیکھیں۔</string>
+    <string name="add_listing">فہرست شامل کریں</string>
+    <string name="filter_all">سب</string>
+    <string name="purpose_live">رہائش</string>
+    <string name="purpose_rent">کرایہ</string>
+    <string name="purpose_resale">فروخت</string>
+    <string name="plots_for_sale_tab">فروخت کے پلاٹس</string>
+    <string name="not_financial_advice_title">مالی مشورہ نہیں ہے</string>
+    <string name="not_financial_advice_body">یہاں صرف ایڈمن کی درج کردہ قیمتیں، اقساط کی شرائط اور تفصیلات دکھائی جاتی ہیں۔ یہ مالی مشورہ نہیں ہے۔</string>
+    <string name="investment_planner_title">سرمایہ کاری پلان سوالنامہ</string>
+    <string name="investment_planner_subtitle">اپنا بجٹ، مقصد اور مدت (سالوں میں) درج کریں تاکہ موزوں فہرستیں دیکھی جا سکیں۔</string>
+    <string name="ai_assistant_title">کے بی گارڈنز اے آئی اسسٹنٹ</string>
+    <string name="ai_assistant_subtitle">اپنے بلوں، شکایات یا سوسائٹی کے سوالات اردو یا انگریزی میں پوچھیں۔</string>
+    <string name="ai_input_hint">اردو یا انگریزی میں سوال لکھیں…</string>
+    <string name="ai_send">بھیجیں</string>
+    <string name="ai_clear_chat">چیٹ صاف کریں</string>
+    <string name="ai_privacy_notice">پرائیویٹ اور محفوظ: صرف آپ کے اپنے پلاٹ کے بل، شکایات اور سوسائٹی معلومات تک محدود۔</string>
+    <string name="open_ai_assistant">اے آئی اسسٹنٹ سے پوچھیں</string>
+    <string name="master_plan_title">کے بی گارڈنز ماسٹر پلان نقشہ</string>
+    <string name="master_plan_subtitle">فوری قبضہ • فوری رجسٹری (گلی 1 تا 11)۔ زوم کر کے پلاٹ دیکھنے کے لیے ٹیپ کریں۔</string>
+    <string name="zoom_master_plan">نقشہ زوم کریں</string>
+</resources>

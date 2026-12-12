@@ -1,0 +1,615 @@
+package com.kbgardens.data.repo;
+
+import android.content.Context;
+import android.net.Uri;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import com.google.android.gms.tasks.Task;
+import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.firestore.DocumentReference;
+import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.firestore.FirebaseFirestore;
+import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.functions.FirebaseFunctions;
+import com.google.firebase.functions.HttpsCallableResult;
+import com.google.firebase.storage.FirebaseStorage;
+import com.google.firebase.storage.StorageMetadata;
+import com.google.firebase.storage.StorageReference;
+import com.kbgardens.data.model.Bill;
+import com.kbgardens.data.model.Payment;
+import com.kbgardens.data.model.PaymentAccountSettings;
+import com.kbgardens.data.model.User;
+
+import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Java repository managing society payment account settings, manual resident
+ * payment submissions with receipt image uploads, live payment queues/history,
+ * and atomic Admin approval/rejection transactions.
+ */
+public class PaymentRepository {
+
+    public interface PaymentSettingsListener {
+        void onSettingsUpdated(@NonNull PaymentAccountSettings settings);
+
+        void onError(@NonNull Exception exception);
+    }
+
+    public interface PaymentsListener {
+        void onPaymentsUpdated(@NonNull List<Payment> payments);
+
+        void onError(@NonNull Exception exception);
+    }
+
+    public interface SinglePaymentListener {
+        void onPaymentUpdated(@Nullable Payment payment);
+
+        void onError(@NonNull Exception exception);
+    }
+
+    public static final class GatewayCheckoutSession {
+        @NonNull
+        public final String paymentId;
+        @NonNull
+        public final String checkoutUrl;
+        @Nullable
+        public final String gatewayProvider;
+        @Nullable
+        public final String referenceNumber;
+
+        public GatewayCheckoutSession(
+                @NonNull String paymentId,
+                @NonNull String checkoutUrl,
+                @Nullable String gatewayProvider,
+                @Nullable String referenceNumber
+        ) {
+            this.paymentId = paymentId;
+            this.checkoutUrl = checkoutUrl;
+            this.gatewayProvider = gatewayProvider;
+            this.referenceNumber = referenceNumber;
+        }
+    }
+
+    private static final String FN_CREATE_PAYMENT = "createPayment";
+
+    private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
+
+    @Nullable
+    private FirebaseFirestore firestore;
+    @Nullable
+    private FirebaseStorage storage;
+    @Nullable
+    private FirebaseFunctions functions;
+
+    public PaymentRepository() {
+        this.firestore = null;
+        this.storage = null;
+        this.functions = null;
+    }
+
+    public PaymentRepository(
+            @NonNull FirebaseFirestore firestore,
+            @NonNull FirebaseStorage storage
+    ) {
+        this.firestore = firestore;
+        this.storage = storage;
+        this.functions = null;
+    }
+
+    public PaymentRepository(
+            @NonNull FirebaseFirestore firestore,
+            @NonNull FirebaseStorage storage,
+            @NonNull FirebaseFunctions functions
+    ) {
+        this.firestore = firestore;
+        this.storage = storage;
+        this.functions = functions;
+    }
+
+    @NonNull
+    private FirebaseFirestore getDb() {
+        if (firestore == null) {
+            firestore = FirebaseFirestore.getInstance();
+        }
+        return firestore;
+    }
+
+    @NonNull
+    private FirebaseStorage getStorage() {
+        if (storage == null) {
+            storage = FirebaseStorage.getInstance();
+        }
+        return storage;
+    }
+
+    @NonNull
+    private FirebaseFunctions getFunctions() {
+        if (functions == null) {
+            functions = FirebaseFunctions.getInstance();
+        }
+        return functions;
+    }
+
+    @NonNull
+    private DocumentReference paymentSettingsRef() {
+        return getDb().collection(FirestoreRepository.COLLECTION_APP_CONFIG)
+                .document(FirestoreRepository.DOC_PAYMENT_SETTINGS);
+    }
+
+    /**
+     * Subscribes to live updates on {@code appConfig/paymentSettings}.
+     */
+    @NonNull
+    public ListenerRegistration listenToPaymentSettings(@NonNull PaymentSettingsListener listener) {
+        return paymentSettingsRef().addSnapshotListener((snapshot, error) -> {
+            if (error != null) {
+                listener.onError(error);
+                return;
+            }
+            PaymentAccountSettings settings = snapshot != null && snapshot.exists()
+                    ? snapshot.toObject(PaymentAccountSettings.class)
+                    : new PaymentAccountSettings();
+            listener.onSettingsUpdated(settings != null ? settings : new PaymentAccountSettings());
+        });
+    }
+
+    /**
+     * Persists Admin-configured bank, Raast, and mobile-wallet payment details.
+     */
+    @NonNull
+    public Task<Void> savePaymentSettings(
+            @NonNull PaymentAccountSettings settings,
+            @NonNull User adminUser
+    ) {
+        PaymentAccountSettings sanitized = new PaymentAccountSettings(
+                trimOrEmpty(settings.getBankName()),
+                trimOrEmpty(settings.getBankAccountTitle()),
+                trimOrEmpty(settings.getBankAccountNumber()),
+                trimOrEmpty(settings.getBankIban()),
+                trimOrEmpty(settings.getRaastId()),
+                trimOrEmpty(settings.getRaastTitle()),
+                trimOrEmpty(settings.getWalletProvider()),
+                trimOrEmpty(settings.getWalletAccountTitle()),
+                trimOrEmpty(settings.getWalletNumber()),
+                trimOrEmpty(settings.getPaymentInstructions()),
+                System.currentTimeMillis(),
+                adminUser.getUid()
+        );
+        return paymentSettingsRef().set(sanitized);
+    }
+
+    /**
+     * Subscribes to live updates for all payment submissions (Admin queue & history).
+     */
+    @NonNull
+    public ListenerRegistration listenToAllPayments(@NonNull PaymentsListener listener) {
+        return getDb().collection(FirestoreRepository.COLLECTION_PAYMENTS)
+                .addSnapshotListener((snapshots, error) -> {
+                    if (error != null) {
+                        listener.onError(error);
+                        return;
+                    }
+                    List<Payment> list = new ArrayList<>();
+                    if (snapshots != null) {
+                        for (DocumentSnapshot doc : snapshots.getDocuments()) {
+                            Payment payment = doc.toObject(Payment.class);
+                            if (payment != null) {
+                                payment.setId(doc.getId());
+                                list.add(payment);
+                            }
+                        }
+                    }
+                    sortNewestFirst(list);
+                    listener.onPaymentsUpdated(list);
+                });
+    }
+
+    /**
+     * Invokes the {@code createPayment} Cloud Function to create a PENDING gateway
+     * payment document and obtain the hosted gateway checkout URL.
+     */
+    @NonNull
+    public Task<GatewayCheckoutSession> createGatewayPayment(@NonNull String billId) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("billId", billId);
+
+        return getFunctions()
+                .getHttpsCallable(FN_CREATE_PAYMENT)
+                .call(payload)
+                .continueWith(task -> {
+                    if (!task.isSuccessful()) {
+                        Exception ex = task.getException();
+                        throw ex != null ? ex : new IllegalStateException("Unable to start online payment.");
+                    }
+                    HttpsCallableResult result = task.getResult();
+                    Object rawData = result != null ? result.getData() : null;
+                    if (!(rawData instanceof Map<?, ?>)) {
+                        throw new IllegalStateException("Unexpected response from payment gateway function.");
+                    }
+                    Map<?, ?> map = (Map<?, ?>) rawData;
+                    String paymentId = map.get("paymentId") != null ? String.valueOf(map.get("paymentId")).trim() : "";
+                    String checkoutUrl = map.get("checkoutUrl") != null ? String.valueOf(map.get("checkoutUrl")).trim() : "";
+                    String provider = map.get("gatewayProvider") != null ? String.valueOf(map.get("gatewayProvider")) : null;
+                    String reference = map.get("referenceNumber") != null ? String.valueOf(map.get("referenceNumber")) : null;
+
+                    if (paymentId.isEmpty() || checkoutUrl.isEmpty()) {
+                        throw new IllegalStateException("Payment gateway did not return a checkout URL.");
+                    }
+                    return new GatewayCheckoutSession(paymentId, checkoutUrl, provider, reference);
+                });
+    }
+
+    /**
+     * Subscribes to live status updates on a single {@code payments/{paymentId}} document
+     * while the resident completes checkout in a Chrome Custom Tab.
+     */
+    @NonNull
+    public ListenerRegistration listenToPayment(
+            @NonNull String paymentId,
+            @NonNull SinglePaymentListener listener
+    ) {
+        return getDb().collection(FirestoreRepository.COLLECTION_PAYMENTS)
+                .document(paymentId)
+                .addSnapshotListener((snapshot, error) -> {
+                    if (error != null) {
+                        listener.onError(error);
+                        return;
+                    }
+                    if (snapshot == null || !snapshot.exists()) {
+                        listener.onPaymentUpdated(null);
+                        return;
+                    }
+                    Payment payment = snapshot.toObject(Payment.class);
+                    if (payment != null) {
+                        payment.setId(snapshot.getId());
+                    }
+                    listener.onPaymentUpdated(payment);
+                });
+    }
+
+    /**
+     * Subscribes to live payment history for a single plot (Resident & Admin per-resident views).
+     */
+    @NonNull
+    public ListenerRegistration listenToPaymentsForPlot(
+            @NonNull String plotId,
+            @NonNull PaymentsListener listener
+    ) {
+        return getDb().collection(FirestoreRepository.COLLECTION_PAYMENTS)
+                .whereEqualTo("plotId", plotId)
+                .addSnapshotListener((snapshots, error) -> {
+                    if (error != null) {
+                        listener.onError(error);
+                        return;
+                    }
+                    List<Payment> list = new ArrayList<>();
+                    if (snapshots != null) {
+                        for (DocumentSnapshot doc : snapshots.getDocuments()) {
+                            Payment payment = doc.toObject(Payment.class);
+                            if (payment != null) {
+                                payment.setId(doc.getId());
+                                list.add(payment);
+                            }
+                        }
+                    }
+                    sortNewestFirst(list);
+                    listener.onPaymentsUpdated(list);
+                });
+    }
+
+    /**
+     * Uploads a compressed receipt image to Firebase Storage under {@code receipts/{plotId}/{paymentId}.jpg},
+     * creates a {@code PENDING} payment document, and atomically transitions the {@code UNPAID} bill to {@code PENDING}.
+     */
+    @NonNull
+    public Task<Payment> submitManualPayment(
+            @NonNull Context context,
+            @NonNull User resident,
+            @NonNull Bill bill,
+            @NonNull String method,
+            @NonNull String transactionId,
+            @NonNull Uri receiptImageUri
+    ) {
+        String plotId = resident.getPlotId();
+        String billId = bill.getId();
+        String trimmedTid = transactionId.trim();
+
+        if (plotId == null || plotId.trim().isEmpty()) {
+            return Tasks.forException(new IllegalStateException("No plot is assigned to your profile."));
+        }
+        if (billId == null || billId.trim().isEmpty()) {
+            return Tasks.forException(new IllegalArgumentException("Bill reference is missing."));
+        }
+        if (!plotId.equals(bill.getPlotId())) {
+            return Tasks.forException(new IllegalStateException("You can only pay bills assigned to your plot."));
+        }
+        if (!Bill.STATUS_UNPAID.equals(bill.getStatus())) {
+            return Tasks.forException(new IllegalStateException("Only unpaid bills can be submitted for payment."));
+        }
+        if (trimmedTid.isEmpty()) {
+            return Tasks.forException(new IllegalArgumentException("Transaction ID is required."));
+        }
+
+        DocumentReference paymentRef = getDb()
+                .collection(FirestoreRepository.COLLECTION_PAYMENTS)
+                .document();
+        String paymentId = paymentRef.getId();
+        StorageReference receiptRef = getStorage()
+                .getReference()
+                .child("receipts")
+                .child(plotId)
+                .child(paymentId + ".jpg");
+
+        return uploadReceiptImage(context.getApplicationContext(), receiptRef, receiptImageUri)
+                .continueWithTask(uploadTask -> {
+                    if (!uploadTask.isSuccessful()) {
+                        Exception ex = uploadTask.getException();
+                        return Tasks.forException(ex != null ? ex : new IllegalStateException("Failed to upload receipt image."));
+                    }
+                    String receiptUrl = uploadTask.getResult();
+                    long now = System.currentTimeMillis();
+                    String residentName = resident.getName() != null && !resident.getName().trim().isEmpty()
+                            ? resident.getName().trim()
+                            : resident.getEmail();
+
+                    Payment payment = new Payment(
+                            paymentId,
+                            billId,
+                            plotId,
+                            bill.getPlotNumber(),
+                            bill.getStreet(),
+                            resident.getUid(),
+                            residentName,
+                            bill.getUtilityType(),
+                            bill.getBillingMonth(),
+                            bill.getAmountPkr(),
+                            method,
+                            trimmedTid,
+                            receiptUrl,
+                            Payment.STATUS_PENDING,
+                            now,
+                            0L,
+                            null,
+                            null,
+                            "",
+                            null,
+                            0L
+                    );
+
+                    DocumentReference billRef = getDb()
+                            .collection(FirestoreRepository.COLLECTION_BILLS)
+                            .document(billId);
+
+                    return getDb().runTransaction(transaction -> {
+                        DocumentSnapshot billSnap = transaction.get(billRef);
+                        if (!billSnap.exists()) {
+                            throw new IllegalStateException("This bill no longer exists.");
+                        }
+                        String currentStatus = billSnap.getString("status");
+                        if (!Bill.STATUS_UNPAID.equals(currentStatus)) {
+                            throw new IllegalStateException("This bill is already " + currentStatus + ".");
+                        }
+                        transaction.update(billRef, "status", Bill.STATUS_PENDING);
+                        transaction.set(paymentRef, payment);
+                        return payment;
+                    }).continueWithTask(txTask -> {
+                        if (!txTask.isSuccessful()) {
+                            receiptRef.delete();
+                            Exception ex = txTask.getException();
+                            return Tasks.forException(ex != null ? ex : new IllegalStateException("Failed to submit payment."));
+                        }
+                        return Tasks.forResult(txTask.getResult());
+                    });
+                });
+    }
+
+    /**
+     * Atomically approves a pending payment, assigns a receipt number, and marks
+     * the linked bill as {@code PAID}.
+     */
+    @NonNull
+    public Task<Payment> approvePayment(
+            @NonNull Payment payment,
+            @NonNull User adminUser
+    ) {
+        String paymentId = payment.getId();
+        String billId = payment.getBillId();
+        if (paymentId == null || paymentId.isEmpty() || billId == null || billId.isEmpty()) {
+            return Tasks.forException(new IllegalArgumentException("Payment or bill ID is missing."));
+        }
+
+        DocumentReference paymentRef = getDb()
+                .collection(FirestoreRepository.COLLECTION_PAYMENTS)
+                .document(paymentId);
+        DocumentReference billRef = getDb()
+                .collection(FirestoreRepository.COLLECTION_BILLS)
+                .document(billId);
+
+        long now = System.currentTimeMillis();
+        String adminName = resolveDisplayName(adminUser);
+        String receiptNumber = buildReceiptNumber(paymentId, now);
+
+        return getDb().runTransaction(transaction -> {
+            DocumentSnapshot paymentSnap = transaction.get(paymentRef);
+            if (!paymentSnap.exists()) {
+                throw new IllegalStateException("Payment record no longer exists.");
+            }
+            String currentPaymentStatus = paymentSnap.getString("status");
+            if (!Payment.STATUS_PENDING.equals(currentPaymentStatus)) {
+                throw new IllegalStateException("Payment was already " + currentPaymentStatus + ".");
+            }
+
+            DocumentSnapshot billSnap = transaction.get(billRef);
+
+            Map<String, Object> paymentUpdates = new HashMap<>();
+            paymentUpdates.put("status", Payment.STATUS_APPROVED);
+            paymentUpdates.put("reviewedAt", now);
+            paymentUpdates.put("reviewedBy", adminUser.getUid());
+            paymentUpdates.put("reviewedByName", adminName);
+            paymentUpdates.put("rejectionReason", "");
+            paymentUpdates.put("receiptNumber", receiptNumber);
+            paymentUpdates.put("receiptGeneratedAt", now);
+            transaction.update(paymentRef, paymentUpdates);
+
+            if (billSnap.exists()) {
+                Map<String, Object> billUpdates = new HashMap<>();
+                billUpdates.put("status", Bill.STATUS_PAID);
+                billUpdates.put("paidAt", now);
+                transaction.update(billRef, billUpdates);
+            }
+
+            payment.setStatus(Payment.STATUS_APPROVED);
+            payment.setReviewedAt(now);
+            payment.setReviewedBy(adminUser.getUid());
+            payment.setReviewedByName(adminName);
+            payment.setRejectionReason("");
+            payment.setReceiptNumber(receiptNumber);
+            payment.setReceiptGeneratedAt(now);
+            return payment;
+        });
+    }
+
+    /**
+     * Atomically rejects a pending payment with an admin reason and reverts the
+     * linked bill back to {@code UNPAID}.
+     */
+    @NonNull
+    public Task<Payment> rejectPayment(
+            @NonNull Payment payment,
+            @NonNull String reason,
+            @NonNull User adminUser
+    ) {
+        String paymentId = payment.getId();
+        String billId = payment.getBillId();
+        String trimmedReason = reason.trim();
+        if (paymentId == null || paymentId.isEmpty() || billId == null || billId.isEmpty()) {
+            return Tasks.forException(new IllegalArgumentException("Payment or bill ID is missing."));
+        }
+        if (trimmedReason.isEmpty()) {
+            return Tasks.forException(new IllegalArgumentException("Please enter a rejection reason."));
+        }
+
+        DocumentReference paymentRef = getDb()
+                .collection(FirestoreRepository.COLLECTION_PAYMENTS)
+                .document(paymentId);
+        DocumentReference billRef = getDb()
+                .collection(FirestoreRepository.COLLECTION_BILLS)
+                .document(billId);
+
+        long now = System.currentTimeMillis();
+        String adminName = resolveDisplayName(adminUser);
+
+        return getDb().runTransaction(transaction -> {
+            DocumentSnapshot paymentSnap = transaction.get(paymentRef);
+            if (!paymentSnap.exists()) {
+                throw new IllegalStateException("Payment record no longer exists.");
+            }
+            String currentPaymentStatus = paymentSnap.getString("status");
+            if (!Payment.STATUS_PENDING.equals(currentPaymentStatus)) {
+                throw new IllegalStateException("Payment was already " + currentPaymentStatus + ".");
+            }
+
+            DocumentSnapshot billSnap = transaction.get(billRef);
+
+            Map<String, Object> paymentUpdates = new HashMap<>();
+            paymentUpdates.put("status", Payment.STATUS_REJECTED);
+            paymentUpdates.put("reviewedAt", now);
+            paymentUpdates.put("reviewedBy", adminUser.getUid());
+            paymentUpdates.put("reviewedByName", adminName);
+            paymentUpdates.put("rejectionReason", trimmedReason);
+            transaction.update(paymentRef, paymentUpdates);
+
+            if (billSnap.exists()) {
+                Map<String, Object> billUpdates = new HashMap<>();
+                billUpdates.put("status", Bill.STATUS_UNPAID);
+                billUpdates.put("paidAt", 0L);
+                transaction.update(billRef, billUpdates);
+            }
+
+            payment.setStatus(Payment.STATUS_REJECTED);
+            payment.setReviewedAt(now);
+            payment.setReviewedBy(adminUser.getUid());
+            payment.setReviewedByName(adminName);
+            payment.setRejectionReason(trimmedReason);
+            return payment;
+        });
+    }
+
+    @NonNull
+    public static String buildReceiptNumber(@NonNull String paymentId, long timestampMillis) {
+        String datePart = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date(timestampMillis));
+        String cleanedId = paymentId.replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.US);
+        String suffix = cleanedId.length() >= 6
+                ? cleanedId.substring(0, 6)
+                : String.format(Locale.US, "%-6s", cleanedId).replace(' ', '0');
+        return "KBG-" + datePart + "-" + suffix;
+    }
+
+    @NonNull
+    private Task<String> uploadReceiptImage(
+            @NonNull Context context,
+            @NonNull StorageReference receiptRef,
+            @NonNull Uri receiptImageUri
+    ) {
+        return Tasks.call(imageExecutor, () -> ImageCompressionHelper.compressToJpegBytes(context.getContentResolver(), receiptImageUri))
+                .continueWithTask(compressTask -> {
+                    if (!compressTask.isSuccessful()) {
+                        Exception ex = compressTask.getException();
+                        return Tasks.forException(ex != null ? ex : new IOException("Unable to compress receipt image."));
+                    }
+                    byte[] jpegBytes = compressTask.getResult();
+                    if (jpegBytes == null || jpegBytes.length == 0) {
+                        return Tasks.forException(new IOException("Selected receipt image could not be read."));
+                    }
+
+                    StorageMetadata metadata = new StorageMetadata.Builder()
+                            .setContentType("image/jpeg")
+                            .build();
+
+                    return receiptRef.putBytes(jpegBytes, metadata)
+                            .continueWithTask(uploadTask -> {
+                                if (!uploadTask.isSuccessful()) {
+                                    Exception ex = uploadTask.getException();
+                                    return Tasks.forException(ex != null ? ex : new IllegalStateException("Receipt upload failed."));
+                                }
+                                return receiptRef.getDownloadUrl();
+                            })
+                            .continueWith(urlTask -> {
+                                if (!urlTask.isSuccessful() || urlTask.getResult() == null) {
+                                    Exception ex = urlTask.getException();
+                                    throw ex != null ? ex : new IllegalStateException("Unable to retrieve receipt URL.");
+                                }
+                                return urlTask.getResult().toString();
+                            });
+                });
+    }
+
+    private static void sortNewestFirst(@NonNull List<Payment> list) {
+        Collections.sort(list, (a, b) -> Long.compare(b.getSubmittedAt(), a.getSubmittedAt()));
+    }
+
+    @NonNull
+    private static String resolveDisplayName(@NonNull User user) {
+        if (user.getName() != null && !user.getName().trim().isEmpty()) {
+            return user.getName().trim();
+        }
+        return user.getEmail() != null ? user.getEmail() : "Administration";
+    }
+
+    @NonNull
+    private static String trimOrEmpty(@Nullable String value) {
+        return value != null ? value.trim() : "";
+    }
+}

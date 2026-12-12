@@ -1,0 +1,56 @@
+[
+  {"id":"st1_p1","plotNumber":"1","street":"St#1","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st1_p2","plotNumber":"2","street":"St#1","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st1_p3","plotNumber":"3","street":"St#1","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st1_p4","plotNumber":"4","street":"St#1","dimensions":"25x50 ft","areaMarla":5.0,"status":"FOR_SALE"},
+
+  {"id":"st2_p1","plotNumber":"1","street":"St#2","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st2_p2","plotNumber":"2","street":"St#2","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st2_p3","plotNumber":"3","street":"St#2","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st2_p4","plotNumber":"4","street":"St#2","dimensions":"25x50 ft","areaMarla":5.0,"status":"FOR_SALE"},
+
+  {"id":"st3_p1","plotNumber":"1","street":"St#3","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st3_p2","plotNumber":"2","street":"St#3","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st3_p3","plotNumber":"3","street":"St#3","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st3_p4","plotNumber":"4","street":"St#3","dimensions":"25x50 ft","areaMarla":5.0,"status":"FOR_SALE"},
+
+  {"id":"st4_p1","plotNumber":"1","street":"St#4","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st4_p2","plotNumber":"2","street":"St#4","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st4_p3","plotNumber":"3","street":"St#4","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st4_p4","plotNumber":"4","street":"St#4","dimensions":"25x50 ft","areaMarla":5.0,"status":"FOR_SALE"},
+
+  {"id":"st5_p1","plotNumber":"1","street":"St#5","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st5_p2","plotNumber":"2","street":"St#5","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st5_p3","plotNumber":"3","street":"St#5","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st5_p4","plotNumber":"4","street":"St#5","dimensions":"25x50 ft","areaMarla":5.0,"status":"FOR_SALE"},
+
+  {"id":"st6_p1","plotNumber":"1","street":"St#6","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st6_p2","plotNumber":"2","street":"St#6","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st6_p3","plotNumber":"3","street":"St#6","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st6_p4","plotNumber":"4","street":"St#6","dimensions":"25x50 ft","areaMarla":5.0,"status":"FOR_SALE"},
+
+  {"id":"st7_p1","plotNumber":"1","street":"St#7","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st7_p2","plotNumber":"2","street":"St#7","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st7_p3","plotNumber":"3","street":"St#7","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st7_p4","plotNumber":"4","street":"St#7","dimensions":"25x50 ft","areaMarla":5.0,"status":"FOR_SALE"},
+
+  {"id":"st8_p1","plotNumber":"1","street":"St#8","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st8_p2","plotNumber":"2","street":"St#8","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st8_p3","plotNumber":"3","street":"St#8","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st8_p4","plotNumber":"4","street":"St#8","dimensions":"25x50 ft","areaMarla":5.0,"status":"FOR_SALE"},
+
+  {"id":"st9_p1","plotNumber":"1","street":"St#9","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st9_p2","plotNumber":"2","street":"St#9","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st9_p3","plotNumber":"3","street":"St#9","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st9_p4","plotNumber":"4","street":"St#9","dimensions":"25x50 ft","areaMarla":5.0,"status":"FOR_SALE"},
+
+  {"id":"st10_p1","plotNumber":"1","street":"St#10","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st10_p2","plotNumber":"2","street":"St#10","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st10_p3","plotNumber":"3","street":"St#10","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st10_p4","plotNumber":"4","street":"St#10","dimensions":"25x50 ft","areaMarla":5.0,"status":"FOR_SALE"},
+
+  {"id":"st11_p1","plotNumber":"1","street":"St#11","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st11_p2","plotNumber":"2","street":"St#11","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st11_p3","plotNumber":"3","street":"St#11","dimensions":"25x50 ft","areaMarla":5.0,"status":"VACANT"},
+  {"id":"st11_p4","plotNumber":"4","street":"St#11","dimensions":"25x50 ft","areaMarla":5.0,"status":"FOR_SALE"}
+]

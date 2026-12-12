@@ -1,0 +1,915 @@
+package com.kbgardens.ui.screens
+
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.browser.customtabs.CustomTabColorSchemeParams
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.HourglassTop
+import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.rememberLottieComposition
+import com.kbgardens.R
+import com.kbgardens.data.model.Bill
+import com.kbgardens.data.model.Payment
+import com.kbgardens.ui.bills.BillFormatters
+import com.kbgardens.ui.bills.ResidentBillsViewModel
+import com.kbgardens.ui.payments.PaymentFormatters
+import com.kbgardens.ui.payments.ResidentPaymentsViewModel
+import com.kbgardens.ui.settings.kbString
+import com.kbgardens.ui.theme.KbDeepGreen
+
+/**
+ * Resident bill payment screen supporting both:
+ * 1. Online Gateway checkout via Cloud Functions (`createPayment` + Chrome Custom Tab + live Firestore listener)
+ * 2. Manual transfer (Bank / Raast / Mobile Wallet) with Transaction ID and receipt image upload.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PayBillScreen(
+    billId: String,
+    residentBillsViewModel: ResidentBillsViewModel,
+    residentPaymentsViewModel: ResidentPaymentsViewModel,
+    onNavigateBack: () -> Unit
+) {
+    val billsUiState by residentBillsViewModel.uiState.collectAsStateWithLifecycle()
+    val paymentsUiState by residentPaymentsViewModel.uiState.collectAsStateWithLifecycle()
+    val bill = billsUiState.allBills.firstOrNull { it.id == billId }
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    var lastSnackbarError by remember { mutableStateOf(false) }
+    var selectedPayMode by rememberSaveable { mutableIntStateOf(0) }
+    var showManualSuccessAnimation by remember { mutableStateOf(false) }
+    var submittedTidSnapshot by remember { mutableStateOf("") }
+
+    val receiptPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            residentPaymentsViewModel.onReceiptImageSelected(uri)
+        }
+    }
+
+    LaunchedEffect(billId) {
+        residentPaymentsViewModel.preparePayForm()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            residentPaymentsViewModel.clearActiveGatewaySession()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        residentPaymentsViewModel.snackbarEvents.collect { event ->
+            lastSnackbarError = event.isError
+            snackbarHostState.showSnackbar(
+                message = event.message,
+                duration = SnackbarDuration.Short
+            )
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        residentPaymentsViewModel.gatewayCheckoutEvents.collect { event ->
+            launchCheckoutInCustomTab(context, event.checkoutUrl)
+        }
+    }
+
+    val activeGatewayPayment = paymentsUiState.activeGatewayPayment
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Pay Utility Bill") },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = kbString(R.string.cd_back)
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        },
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = if (lastSnackbarError) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                    contentColor = if (lastSnackbarError) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    }
+                )
+            }
+        }
+    ) { innerPadding ->
+        if (showManualSuccessAnimation) {
+            PaymentSuccessLottieView(
+                title = kbString(R.string.payment_submitted_title),
+                subtitle = kbString(R.string.payment_submitted_subtitle),
+                bill = bill,
+                transactionId = submittedTidSnapshot,
+                receiptNumber = null,
+                onDownloadPdf = null,
+                onSharePdf = null,
+                onDone = onNavigateBack,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            )
+            return@Scaffold
+        }
+
+        if (activeGatewayPayment != null && PaymentFormatters.isSettled(activeGatewayPayment)) {
+            val receiptNo = PaymentFormatters.resolveReceiptNumber(activeGatewayPayment)
+            PaymentSuccessLottieView(
+                title = "Payment Confirmed!",
+                subtitle = "Verified by payment gateway. Your bill is now PAID.",
+                bill = bill,
+                transactionId = activeGatewayPayment.gatewayTransactionId
+                    ?: activeGatewayPayment.referenceNumber.orEmpty(),
+                receiptNumber = receiptNo,
+                onDownloadPdf = { residentPaymentsViewModel.downloadPdfReceipt(activeGatewayPayment) },
+                onSharePdf = { residentPaymentsViewModel.sharePdfReceipt(activeGatewayPayment) },
+                onDone = onNavigateBack,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            )
+            return@Scaffold
+        }
+
+        if (bill == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Bill not found.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            return@Scaffold
+        }
+
+        val form = paymentsUiState.form
+        val isPayable = bill.status == Bill.STATUS_UNPAID
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Bill summary card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "${BillFormatters.utilityDisplayName(bill.utilityType)} • ${bill.billingMonth ?: "—"}",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        BillStatusBadge(
+                            status = bill.status,
+                            isOverdue = BillFormatters.isBillOverdue(bill)
+                        )
+                    }
+                    Text(
+                        text = BillFormatters.formatPkr(bill.amountPkr),
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Due Date: ${BillFormatters.formatDateUtc(bill.dueDate)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+
+            if (!isPayable) {
+                Text(
+                    text = "This bill is currently ${bill.status}. Payment submission is only available for UNPAID bills.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                return@Scaffold
+            }
+
+            PrimaryTabRow(selectedTabIndex = selectedPayMode) {
+                Tab(
+                    selected = selectedPayMode == 0,
+                    onClick = { selectedPayMode = 0 },
+                    text = { Text("Pay Online") },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                )
+                Tab(
+                    selected = selectedPayMode == 1,
+                    onClick = { selectedPayMode = 1 },
+                    text = { Text("Manual Receipt") },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                )
+            }
+
+            if (selectedPayMode == 0) {
+                OnlineGatewayTabContent(
+                    bill = bill,
+                    isCreatingSession = paymentsUiState.isCreatingGatewaySession,
+                    activePaymentId = paymentsUiState.activeGatewayPaymentId,
+                    activePayment = activeGatewayPayment,
+                    onStartCheckout = {
+                        bill.id?.let(residentPaymentsViewModel::startOnlineGatewayPayment)
+                    },
+                    onReopenCheckout = { url ->
+                        launchCheckoutInCustomTab(context, url)
+                    },
+                    onResetSession = residentPaymentsViewModel::clearActiveGatewaySession
+                )
+            } else {
+                Text(
+                    text = "1. Transfer Amount to Any Society Account",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+
+                PaymentAccountDetailsCard(
+                    settings = paymentsUiState.paymentSettings,
+                    onCopy = { label, value ->
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText(label, value))
+                        residentPaymentsViewModel.showCopiedMessage(label)
+                    }
+                )
+
+                HorizontalDivider()
+
+                Text(
+                    text = "2. Submit Payment Confirmation",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                )
+
+                Text(
+                    text = "Payment Method Used",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PaymentFormatters.MANUAL_METHODS.forEach { method ->
+                        FilterChip(
+                            selected = form.selectedMethod == method,
+                            onClick = {
+                                if (!paymentsUiState.isSubmitting) {
+                                    residentPaymentsViewModel.onMethodSelected(method)
+                                }
+                            },
+                            label = { Text(PaymentFormatters.methodDisplayName(method)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = form.transactionId,
+                    onValueChange = residentPaymentsViewModel::onTransactionIdChanged,
+                    label = { Text("Transaction ID / Reference Number") },
+                    placeholder = { Text("e.g. TID-1234567890") },
+                    isError = form.transactionIdError != null,
+                    supportingText = form.transactionIdError?.let { { Text(it) } },
+                    singleLine = true,
+                    enabled = !paymentsUiState.isSubmitting,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                val parsedFormAmount = form.amountText.trim().toDoubleOrNull()
+                val amountMismatchHint = if (
+                    parsedFormAmount != null &&
+                    kotlin.math.abs(parsedFormAmount - bill.amountPkr) > 1.0
+                ) {
+                    "Scanned/entered amount differs from bill total (${BillFormatters.formatPkr(bill.amountPkr)})."
+                } else {
+                    "Pre-filled from receipt scan when available (bill due: ${BillFormatters.formatPkr(bill.amountPkr)})."
+                }
+
+                OutlinedTextField(
+                    value = form.amountText,
+                    onValueChange = residentPaymentsViewModel::onAmountChanged,
+                    label = { Text("Paid Amount (PKR)") },
+                    placeholder = { Text("Auto-filled by receipt OCR or enter amount") },
+                    supportingText = { Text(amountMismatchHint) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    enabled = !paymentsUiState.isSubmitting,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (form.isScanningReceipt) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = "Scanning receipt with ML Kit OCR to extract amount & transaction ID...",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                } else if (!form.ocrDetectedSummary.isNullOrBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DocumentScanner,
+                                contentDescription = "Receipt scan result",
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = form.ocrDetectedSummary.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+
+                if (form.receiptUri == null) {
+                    OutlinedButton(
+                        onClick = {
+                            receiptPickerLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        enabled = !paymentsUiState.isSubmitting,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AddPhotoAlternate,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Upload Receipt Image")
+                    }
+                    if (form.receiptError != null) {
+                        Text(
+                            text = form.receiptError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AsyncImage(
+                            model = form.receiptUri,
+                            contentDescription = "Selected receipt image",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(190.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Receipt attached (compressed on upload)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row {
+                                TextButton(
+                                    onClick = {
+                                        receiptPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    enabled = !paymentsUiState.isSubmitting
+                                ) {
+                                    Text("Change")
+                                }
+                                TextButton(
+                                    onClick = { residentPaymentsViewModel.onReceiptImageSelected(null) },
+                                    enabled = !paymentsUiState.isSubmitting
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Remove")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        val tidSnapshot = form.transactionId.trim()
+                        residentPaymentsViewModel.submitPayment(bill) {
+                            submittedTidSnapshot = tidSnapshot
+                            showManualSuccessAnimation = true
+                        }
+                    },
+                    enabled = !paymentsUiState.isSubmitting,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 50.dp)
+                ) {
+                    if (paymentsUiState.isSubmitting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Submit Payment for Verification")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnlineGatewayTabContent(
+    bill: Bill,
+    isCreatingSession: Boolean,
+    activePaymentId: String?,
+    activePayment: Payment?,
+    onStartCheckout: () -> Unit,
+    onReopenCheckout: (String) -> Unit,
+    onResetSession: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CreditCard,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Instant Online Checkout",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                }
+                Text(
+                    text = "Pay ${BillFormatters.formatPkr(bill.amountPkr)} securely in a browser Custom Tab. Your payment status updates automatically as soon as the gateway confirms.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        if (activePaymentId == null) {
+            Button(
+                onClick = onStartCheckout,
+                enabled = !isCreatingSession,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 50.dp)
+            ) {
+                if (isCreatingSession) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Proceed to Online Checkout")
+                }
+            }
+        } else {
+            val status = activePayment?.status ?: Payment.STATUS_PENDING
+            if (status == Payment.STATUS_FAILED) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Gateway Payment Not Completed",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Text(
+                                text = activePayment?.rejectionReason?.takeIf { it.isNotBlank() }
+                                    ?: "The payment was cancelled or declined by the gateway.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+                Button(
+                    onClick = onStartCheckout,
+                    enabled = !isCreatingSession,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Text("Retry Online Checkout")
+                }
+            } else {
+                Surface(
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.HourglassTop,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            Text(
+                                text = "Listening for Gateway Confirmation...",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                        Text(
+                            text = "Payment ID: $activePaymentId • Status: $status",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                        Text(
+                            text = "Complete payment in the checkout tab. This screen updates live once the webhook verifies your payment.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
+
+                val checkoutUrl = activePayment?.checkoutUrl
+                if (!checkoutUrl.isNullOrBlank()) {
+                    OutlinedButton(
+                        onClick = { onReopenCheckout(checkoutUrl) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Reopen Checkout Tab")
+                    }
+                }
+
+                TextButton(
+                    onClick = onResetSession,
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Cancel & Start New Session")
+                }
+            }
+        }
+    }
+}
+
+private fun launchCheckoutInCustomTab(context: Context, url: String) {
+    val uri = url.toUri()
+    val colorScheme = CustomTabColorSchemeParams.Builder()
+        .setToolbarColor(KbDeepGreen.toArgb())
+        .build()
+    val customTabsIntent = CustomTabsIntent.Builder()
+        .setDefaultColorSchemeParams(colorScheme)
+        .setShowTitle(true)
+        .build()
+
+    try {
+        customTabsIntent.launchUrl(context, uri)
+    } catch (_: ActivityNotFoundException) {
+        val fallbackIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(fallbackIntent)
+    }
+}
+
+@Composable
+private fun PaymentSuccessLottieView(
+    title: String,
+    subtitle: String,
+    bill: Bill?,
+    transactionId: String,
+    receiptNumber: String?,
+    onDownloadPdf: (() -> Unit)?,
+    onSharePdf: (() -> Unit)?,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.payment_success))
+
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        LottieAnimation(
+            composition = composition,
+            iterations = 1,
+            modifier = Modifier.size(180.dp)
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        if (bill != null || !receiptNumber.isNullOrBlank()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (bill != null) {
+                        Text(
+                            text = "${BillFormatters.utilityDisplayName(bill.utilityType)} • ${bill.billingMonth ?: ""}",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                        )
+                        Text(
+                            text = BillFormatters.formatPkr(bill.amountPkr),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (!receiptNumber.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Receipt,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Receipt: $receiptNumber",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    if (transactionId.isNotBlank()) {
+                        Text(
+                            text = "Transaction ID: $transactionId",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+        if (onDownloadPdf != null || onSharePdf != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (onDownloadPdf != null) {
+                    OutlinedButton(
+                        onClick = onDownloadPdf,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Download PDF")
+                    }
+                }
+                if (onSharePdf != null) {
+                    OutlinedButton(
+                        onClick = onSharePdf,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Share PDF")
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+        Button(
+            onClick = onDone,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 50.dp)
+        ) {
+            Text(kbString(R.string.done))
+        }
+    }
+}

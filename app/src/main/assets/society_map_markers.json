@@ -1,0 +1,140 @@
+﻿{
+  "version": 3,
+  "imageAsset": "society_map.png",
+  "notes": "Normalized [0.0..1.0] coordinates calibrated to the cropped inside-dotted-border KB Gardens Master Plan (society_map.png).",
+  "amenities": [
+    {
+      "id": "main_gate",
+      "type": "MAIN_GATE",
+      "title": "Main Entrance Gate",
+      "subtitle": "24/7 Smart Security & Pindi Kashmir Kahota Rd Access",
+      "description": "Primary guarded society entrance connecting Pindi Kashmir Kahota Road (1 Km from DHA Phase-6 & Ring Road Interchange).",
+      "timings": "Open 24 Hours",
+      "locationHint": "East Boulevard Entrance off Kahota Road",
+      "x": 0.7138,
+      "y": 0.4926
+    },
+    {
+      "id": "commercial_parking",
+      "type": "COMMERCIAL_PARKING",
+      "title": "Commercial & Visitor Parking",
+      "subtitle": "Dedicated Commercial Zone Parking",
+      "description": "Spacious paved parking serving the KB Gardens commercial plots, retail market, and visitor check-in.",
+      "timings": "Open 24 Hours",
+      "locationHint": "Opposite St #1 & Commercial Block",
+      "x": 0.6886,
+      "y": 0.4051
+    },
+    {
+      "id": "dispensary",
+      "type": "DISPENSARY",
+      "title": "KB Gardens Dispensary",
+      "subtitle": "Primary Healthcare Clinic (12.55M)",
+      "description": "Society medical dispensary providing first aid, general consultation, blood pressure/glucose checks, and emergency referral.",
+      "timings": "Mon–Sat: 9:00 AM – 9:00 PM",
+      "locationHint": "Below Masjid near St #5 Junction",
+      "x": 0.4860,
+      "y": 0.3740
+    },
+    {
+      "id": "masjid",
+      "type": "MASJID",
+      "title": "Jamia Masjid KB Gardens",
+      "subtitle": "Central Society Mosque",
+      "description": "Central mosque with spacious prayer hall, Jummah congregation, Taraweeh, and wudu facilities.",
+      "timings": "Open daily for all 5 prayers",
+      "locationHint": "Central Amenity Enclave beside St #9",
+      "x": 0.5068,
+      "y": 0.3192
+    },
+    {
+      "id": "school",
+      "type": "SCHOOL",
+      "title": "KB Gardens School",
+      "subtitle": "Education Campus (21.25M)",
+      "description": "Dedicated educational campus serving families across KB Gardens with safe 30-ft wide carpeted street access.",
+      "timings": "Mon–Fri: 7:45 AM – 2:00 PM",
+      "locationHint": "Along St #11 (30' Wide) West Corridor",
+      "x": 0.4487,
+      "y": 0.4288
+    },
+    {
+      "id": "gym",
+      "type": "GYM",
+      "title": "Fitness & Gym Center",
+      "subtitle": "Wellness & Central Green Enclave",
+      "description": "Health & fitness center overlooking the central green belt with separate morning and evening sessions.",
+      "timings": "Daily: 6:00 AM – 10:00 PM",
+      "locationHint": "Green Belt near Commercial Parking",
+      "x": 0.6733,
+      "y": 0.4377
+    },
+    {
+      "id": "library",
+      "type": "LIBRARY",
+      "title": "Library & Public Building",
+      "subtitle": "Community Study Hall (19.97M)",
+      "description": "Quiet reading room, community public hall, and study desks for students and residents.",
+      "timings": "Tue–Sun: 10:00 AM – 8:00 PM",
+      "locationHint": "North-Central Amenity Plaza beside St #9",
+      "x": 0.5024,
+      "y": 0.2599
+    }
+  ],
+  "plots": [
+    {"plotId": "st1_p1", "x": 0.6645, "y": 0.3844},
+    {"plotId": "st1_p2", "x": 0.6810, "y": 0.3696},
+    {"plotId": "st1_p3", "x": 0.6974, "y": 0.3547},
+    {"plotId": "st1_p4", "x": 0.7138, "y": 0.3399},
+
+    {"plotId": "st2_p1", "x": 0.6733, "y": 0.4926},
+    {"plotId": "st2_p2", "x": 0.6536, "y": 0.5119},
+    {"plotId": "st2_p3", "x": 0.6339, "y": 0.5296},
+    {"plotId": "st2_p4", "x": 0.6141, "y": 0.5474},
+
+    {"plotId": "st3_p1", "x": 0.5747, "y": 0.4674},
+    {"plotId": "st3_p2", "x": 0.5966, "y": 0.4496},
+    {"plotId": "st3_p3", "x": 0.6185, "y": 0.4318},
+    {"plotId": "st3_p4", "x": 0.6404, "y": 0.4140},
+
+    {"plotId": "st4_p1", "x": 0.5331, "y": 0.4185},
+    {"plotId": "st4_p2", "x": 0.5572, "y": 0.3992},
+    {"plotId": "st4_p3", "x": 0.5813, "y": 0.3785},
+    {"plotId": "st4_p4", "x": 0.6054, "y": 0.3592},
+
+    {"plotId": "st5_p1", "x": 0.5167, "y": 0.3592},
+    {"plotId": "st5_p2", "x": 0.5495, "y": 0.3340},
+    {"plotId": "st5_p3", "x": 0.5824, "y": 0.3103},
+    {"plotId": "st5_p4", "x": 0.6152, "y": 0.2865},
+
+    {"plotId": "st6_p1", "x": 0.5638, "y": 0.2658},
+    {"plotId": "st6_p2", "x": 0.5901, "y": 0.2450},
+    {"plotId": "st6_p3", "x": 0.6163, "y": 0.2243},
+    {"plotId": "st6_p4", "x": 0.6426, "y": 0.2035},
+
+    {"plotId": "st7_p1", "x": 0.6481, "y": 0.1413},
+    {"plotId": "st7_p2", "x": 0.6667, "y": 0.1739},
+    {"plotId": "st7_p3", "x": 0.6843, "y": 0.2095},
+    {"plotId": "st7_p4", "x": 0.7018, "y": 0.2450},
+
+    {"plotId": "st8_p1", "x": 0.5221, "y": 0.1709},
+    {"plotId": "st8_p2", "x": 0.5528, "y": 0.1472},
+    {"plotId": "st8_p3", "x": 0.5835, "y": 0.1235},
+    {"plotId": "st8_p4", "x": 0.6141, "y": 0.0998},
+
+    {"plotId": "st9_p1", "x": 0.5134, "y": 0.1961},
+    {"plotId": "st9_p2", "x": 0.5287, "y": 0.2213},
+    {"plotId": "st9_p3", "x": 0.5440, "y": 0.2450},
+    {"plotId": "st9_p4", "x": 0.5594, "y": 0.2702},
+
+    {"plotId": "st10_p1", "x": 0.3578, "y": 0.4792},
+    {"plotId": "st10_p2", "x": 0.3995, "y": 0.4911},
+    {"plotId": "st10_p3", "x": 0.4411, "y": 0.5030},
+    {"plotId": "st10_p4", "x": 0.4827, "y": 0.5119},
+
+    {"plotId": "st11_p1", "x": 0.1771, "y": 0.5712},
+    {"plotId": "st11_p2", "x": 0.2319, "y": 0.5267},
+    {"plotId": "st11_p3", "x": 0.2976, "y": 0.4733},
+    {"plotId": "st11_p4", "x": 0.3688, "y": 0.4407}
+  ]
+}
