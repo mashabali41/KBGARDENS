@@ -20,13 +20,13 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() &&
         userDocExists() &&
-        currentUserDoc().data.role == 'admin' &&
+        currentUserDoc().data.role in ['admin', 'ADMIN', 'Admin'] &&
         currentUserDoc().data.active != false;
     }
 
     function isActiveResident() {
       return userDocExists() &&
-        currentUserDoc().data.role == 'resident' &&
+        currentUserDoc().data.role in ['resident', 'RESIDENT', 'Resident'] &&
         currentUserDoc().data.active != false;
     }
 
