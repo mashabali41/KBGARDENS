@@ -27,6 +27,7 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = LightSurfaceVariant,
     onSurfaceVariant = LightOnSurfaceVariant,
     outline = LightOutline,
+    outlineVariant = LightOutlineVariant,
     error = LightError,
     onError = LightOnError
 )
@@ -51,6 +52,7 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = DarkOnSurfaceVariant,
     outline = DarkOutline,
+    outlineVariant = DarkOutlineVariant,
     error = DarkError,
     onError = DarkOnError
 )
@@ -69,6 +71,7 @@ fun KbGardensTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = KbTypography,
+        shapes = KbShapes,
         content = content
     )
 }

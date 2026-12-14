@@ -8,6 +8,7 @@ import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.functions.FirebaseFunctionsException
+import com.kbgardens.data.repo.FirestoreRestException
 import java.util.concurrent.ExecutionException
 import com.kbgardens.data.model.User
 import com.kbgardens.data.repo.AuthRepository
@@ -415,9 +416,18 @@ class AuthViewModel @JvmOverloads constructor(
                     FirebaseFirestoreException.Code.PERMISSION_DENIED ->
                         "Firestore permission denied loading your profile (users/{uid}). Deploy firestore.rules and check your user document."
                     FirebaseFirestoreException.Code.UNAVAILABLE,
-                    FirebaseFirestoreException.Code.DEADLINE_EXCEEDED ->
-                        "Unable to reach Cloud Firestore. Check your internet connection and try again."
+                    FirebaseFirestoreException.Code.DEADLINE_EXCEEDED -> {
+                        val reason = current.localizedMessage?.takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+                        "Unable to reach Cloud Firestore$reason. Check your internet connection or Wi-Fi and try again."
+                    }
                     else -> current.localizedMessage ?: "Firestore error loading profile."
+                }
+                is FirestoreRestException -> {
+                    if (current.statusName.equals("PERMISSION_DENIED", ignoreCase = true)) {
+                        "Firestore permission denied (${current.message}). Deploy firestore.rules and verify App Check."
+                    } else {
+                        "Firestore error (${current.statusCode}): ${current.message}"
+                    }
                 }
                 is FirebaseAuthException -> when (current.errorCode) {
                     "ERROR_INVALID_CREDENTIAL",

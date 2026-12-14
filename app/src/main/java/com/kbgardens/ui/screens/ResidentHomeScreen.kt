@@ -1,5 +1,6 @@
 package com.kbgardens.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material3.Button
@@ -143,50 +145,31 @@ fun ResidentHomeScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = currentUser?.name?.takeIf { it.isNotBlank() } ?: "Resident Portal",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                    Text(
-                        text = currentUser?.email ?: "Khuda Bakhsh Housing Project • Near DHA Phase 6, Islamabad",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                    if (!currentUser?.plotId.isNullOrBlank()) {
-                        Text(
-                            text = "Assigned Plot: ${currentUser.plotId}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
+            KbHeroHeaderCard(
+                title = currentUser?.name?.takeIf { it.isNotBlank() } ?: "Resident Portal",
+                subtitle = currentUser?.email ?: "Khuda Bakhsh Housing Project • Near DHA Phase 6",
+                badgeText = currentUser?.plotId?.takeIf { it.isNotBlank() }?.let { "Assigned Plot: $it" }
+                    ?: "Verified Resident",
+                icon = Icons.Default.Home
+            )
 
             // Live Billing Dashboard Summary
             Card(
                 modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                )
+                    containerColor = MaterialTheme.colorScheme.surface
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -201,12 +184,12 @@ fun ResidentHomeScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ReceiptLong,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
                                 text = "Billing Summary",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
                         if (billsUiState.isLoading) {
@@ -224,7 +207,7 @@ fun ResidentHomeScreen(
                         DashboardMetricTile(
                             label = "Total Due",
                             value = BillFormatters.formatPkr(summary.totalDuePkr),
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
                             contentColor = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.weight(1f)
                         )
@@ -234,7 +217,7 @@ fun ResidentHomeScreen(
                             containerColor = if (summary.overdueCount > 0) {
                                 warnContainer
                             } else {
-                                MaterialTheme.colorScheme.surface
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                             },
                             contentColor = if (summary.overdueCount > 0) {
                                 onWarnContainer
@@ -249,7 +232,7 @@ fun ResidentHomeScreen(
                         label = "Next Due Date",
                         value = summary.nextDueDateMillis?.let { BillFormatters.formatDateUtc(it) }
                             ?: "No unpaid bills",
-                        containerColor = MaterialTheme.colorScheme.surface,
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -258,7 +241,7 @@ fun ResidentHomeScreen(
                         Text(
                             text = "Pending verification: ${BillFormatters.formatPkr(summary.pendingTotalPkr)}",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
 
@@ -267,48 +250,106 @@ fun ResidentHomeScreen(
                         BillAnomalyBanner(alert = firstAlert)
                     }
 
-                    Button(
-                        onClick = onOpenBills,
-                        modifier = Modifier.fillMaxWidth()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("View All Utility Bills")
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = onOpenPaymentHistory,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.History,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Payment History & Receipts")
+                        Button(
+                            onClick = onOpenBills,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text("View Bills")
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenPaymentHistory,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Receipts")
+                        }
                     }
                 }
             }
 
-            if (billsUiState.unpaidBills.isNotEmpty()) {
+            // 2x2 Quick Services Grid
+            KbSectionHeader(title = "Quick Services")
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "Upcoming & Overdue Bills",
-                        style = MaterialTheme.typography.titleMedium
+                    KbQuickActionTile(
+                        title = kbString(R.string.ai_assistant_title),
+                        subtitle = "Bills, FAQs & Urdu/EN help",
+                        icon = Icons.Default.AutoAwesome,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        onClick = onOpenAiAssistant,
+                        modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = onOpenBills) {
-                        Text("See all")
-                    }
+                    KbQuickActionTile(
+                        title = kbString(R.string.my_complaints_title),
+                        subtitle = if (openComplaintsCount > 0) {
+                            "Track active updates"
+                        } else {
+                            "Report plot or utility issue"
+                        },
+                        icon = Icons.Default.ReportProblem,
+                        badgeText = if (openComplaintsCount > 0) "$openComplaintsCount open" else null,
+                        accentColor = if (openComplaintsCount > 0) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.secondary
+                        },
+                        onClick = onOpenComplaints,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    KbQuickActionTile(
+                        title = kbString(R.string.interactive_society_map),
+                        subtitle = "Amenities & available plots",
+                        icon = Icons.Default.Map,
+                        accentColor = MaterialTheme.colorScheme.secondary,
+                        onClick = onOpenSocietyMap,
+                        modifier = Modifier.weight(1f)
+                    )
+                    KbQuickActionTile(
+                        title = kbString(R.string.payment_history_title),
+                        subtitle = "Verified receipts & PDFs",
+                        icon = Icons.Default.History,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        onClick = onOpenPaymentHistory,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            if (billsUiState.unpaidBills.isNotEmpty()) {
+                KbSectionHeader(
+                    title = "Upcoming & Overdue Bills",
+                    actionLabel = "See all",
+                    onAction = onOpenBills
+                )
 
                 billsUiState.unpaidBills.take(3).forEach { bill ->
                     BillSummaryCard(
@@ -320,100 +361,7 @@ fun ResidentHomeScreen(
                 }
             }
 
-            Card(
-                onClick = onOpenAiAssistant,
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = kbString(R.string.ai_assistant_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                    Text(
-                        text = kbString(R.string.ai_assistant_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Button(onClick = onOpenAiAssistant) {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(kbString(R.string.open_ai_assistant))
-                    }
-                }
-            }
-
-            Card(
-                onClick = onOpenComplaints,
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ReportProblem,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Text(
-                            text = "My Complaints",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                    Text(
-                        text = if (openComplaintsCount > 0) {
-                            "$openComplaintsCount active complaint(s) • Track updates or report a new issue."
-                        } else {
-                            "Submit a complaint with optional photo and track status updates."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Button(onClick = onOpenComplaints) {
-                        Text("Open Complaints")
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            Text(
-                text = kbString(R.string.society_announcements),
-                style = MaterialTheme.typography.titleMedium
-            )
+            KbSectionHeader(title = kbString(R.string.society_announcements))
 
             when {
                 announcementsUiState.isLoading -> {
@@ -428,52 +376,6 @@ fun ResidentHomeScreen(
                 else -> {
                     announcementsUiState.announcements.take(5).forEach { announcement ->
                         AnnouncementCard(announcement = announcement)
-                    }
-                }
-            }
-
-            Card(
-                onClick = onOpenSocietyMap,
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Map,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Text(
-                            text = kbString(R.string.interactive_society_map),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                    Text(
-                        text = "Explore the master plan, tap Masjid, School, Dispensary, Gym, Library, Parking & Main Gate, and view highlighted plots for sale.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                    Button(
-                        onClick = onOpenSocietyMap,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    ) {
-                        Text(kbString(R.string.open_society_map))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
                     }
                 }
             }

@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.google.services)
 }
 
 // Apply Google Services automatically once google-services.json is placed in app/
@@ -77,6 +78,7 @@ dependencies {
     implementation(libs.firebase.ai)
     implementation(libs.firebase.appcheck.playintegrity)
     debugImplementation(libs.firebase.appcheck.debug)
+    implementation("com.google.firebase:firebase-dynamic-module-support:16.0.0-beta05")
 
     // Coroutines Play Services, Coil, Lottie, Chrome Custom Tabs & ML Kit OCR
     implementation(libs.kotlinx.coroutines.play.services)

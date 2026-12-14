@@ -8,9 +8,11 @@ import androidx.annotation.Nullable;
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
 import com.google.firebase.FirebaseApp;
+import com.google.firebase.FirebaseOptions;
 import com.google.firebase.auth.AuthResult;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.firestore.FirebaseFirestoreException;
 import com.google.firebase.functions.FirebaseFunctions;
 import com.google.firebase.functions.FirebaseFunctionsException;
 import com.google.firebase.functions.HttpsCallableResult;
@@ -155,7 +157,7 @@ public class AuthRepository {
         if (currentUser == null) {
             return Tasks.forResult(null);
         }
-        return firestoreRepository.getUserProfile(currentUser.getUid());
+        return loadUserProfileWithRestFallback(currentUser);
     }
 
     /**
@@ -176,12 +178,20 @@ public class AuthRepository {
                     if (firebaseUser == null) {
                         return Tasks.forException(new IllegalStateException("Authenticated user missing."));
                     }
-                    return firestoreRepository.getUserProfile(firebaseUser.getUid())
+                    return loadUserProfileWithRestFallback(firebaseUser)
                             .continueWithTask(profileTask -> {
                                 if (!profileTask.isSuccessful()) {
                                     getAuth().signOut();
                                     Exception ex = profileTask.getException();
-                                    Throwable cause = ex != null && ex.getCause() != null ? ex.getCause() : ex;
+                                    Throwable cause = unwrapCause(ex);
+                                    if (cause instanceof FirestoreUserDocumentMissingException) {
+                                        return Tasks.forException(
+                                                new MissingUserProfileException(
+                                                        firebaseUser.getUid(),
+                                                        firebaseUser.getEmail()
+                                                )
+                                        );
+                                    }
                                     return Tasks.forException(cause instanceof Exception
                                             ? (Exception) cause
                                             : new IllegalStateException("Unable to load user profile.", cause));
@@ -202,6 +212,73 @@ public class AuthRepository {
                                 return Tasks.forResult(user);
                             });
                 });
+    }
+
+    @NonNull
+    private Task<User> loadUserProfileWithRestFallback(@NonNull FirebaseUser firebaseUser) {
+        String uid = firebaseUser.getUid();
+        return firestoreRepository.getUserProfile(uid)
+                .continueWithTask(profileTask -> {
+                    if (profileTask.isSuccessful()) {
+                        return Tasks.forResult(profileTask.getResult());
+                    }
+                    Throwable root = unwrapCause(profileTask.getException());
+                    if (!isTransientFirestoreNetworkFailure(root)) {
+                        return Tasks.forException(root instanceof Exception
+                                ? (Exception) root
+                                : new IllegalStateException("Unable to load user profile.", root));
+                    }
+
+                    FirebaseOptions options = FirebaseApp.getInstance().getOptions();
+                    String projectId = options.getProjectId();
+                    String apiKey = options.getApiKey();
+
+                    return firebaseUser.getIdToken(false)
+                            .continueWithTask(tokenTask -> {
+                                if (!tokenTask.isSuccessful() || tokenTask.getResult() == null) {
+                                    return Tasks.forException(root instanceof Exception
+                                            ? (Exception) root
+                                            : new IllegalStateException("Unable to reach Cloud Firestore.", root));
+                                }
+                                String idToken = tokenTask.getResult().getToken();
+                                return FirestoreUserRestClient
+                                        .fetchUserProfileAsync(projectId, apiKey, idToken, uid)
+                                        .continueWithTask(restTask -> {
+                                            if (restTask.isSuccessful()) {
+                                                return Tasks.forResult(restTask.getResult());
+                                            }
+                                            Throwable restRoot = unwrapCause(restTask.getException());
+                                            if (restRoot instanceof FirestoreUserDocumentMissingException) {
+                                                return Tasks.forResult(null);
+                                            }
+                                            if (restRoot instanceof FirestoreRestException) {
+                                                return Tasks.forException((FirestoreRestException) restRoot);
+                                            }
+                                            return Tasks.forException(root instanceof Exception
+                                                    ? (Exception) root
+                                                    : new IllegalStateException("Unable to reach Cloud Firestore.", root));
+                                        });
+                            });
+                });
+    }
+
+    private static boolean isTransientFirestoreNetworkFailure(@Nullable Throwable error) {
+        if (error instanceof FirebaseFirestoreException) {
+            FirebaseFirestoreException.Code code = ((FirebaseFirestoreException) error).getCode();
+            return code == FirebaseFirestoreException.Code.UNAVAILABLE
+                    || code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED;
+        }
+        return false;
+    }
+
+    @Nullable
+    private static Throwable unwrapCause(@Nullable Throwable throwable) {
+        Throwable current = throwable;
+        while (current != null && current.getCause() != null &&
+                (current.getClass().getSimpleName().contains("ExecutionException"))) {
+            current = current.getCause();
+        }
+        return current;
     }
 
     /**
