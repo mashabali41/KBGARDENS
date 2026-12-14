@@ -14,7 +14,8 @@ data class ComplaintTriageSuggestion(
     val suggestedCategory: String,
     val suggestedUrgency: String,
     val reason: String,
-    val source: String
+    val source: String,
+    val guidanceTip: String = ""
 ) {
     companion object {
         const val SOURCE_GEMINI = "GEMINI"
@@ -43,14 +44,15 @@ object ComplaintTriageHelper {
                     modelName = MODEL_NAME,
                     generationConfig = generationConfig {
                         temperature = 0.1f
-                        maxOutputTokens = 160
+                        maxOutputTokens = 220
                     }
                 )
                 val prompt = buildString {
                     appendLine("You triage housing society maintenance complaints (English or Urdu).")
-                    appendLine("Return ONLY valid JSON with keys: category, urgency, reason.")
+                    appendLine("Return ONLY valid JSON with keys: category, urgency, reason, guidanceTip.")
                     appendLine("Allowed category: WATER, ELECTRICITY, GAS, SEWERAGE, SECURITY, ROAD, OTHER")
                     appendLine("Allowed urgency: LOW, MEDIUM, HIGH, URGENT")
+                    appendLine("guidanceTip: 1 concise practical safety or photo/next-step tip for the resident.")
                     appendLine("Complaint: $trimmed")
                 }
 
@@ -93,11 +95,16 @@ object ComplaintTriageHelper {
             ?.takeIf { it.isNotBlank() }
             ?: fallback.reason
 
+        val extractedTip = extractJsonField(rawText, "guidanceTip")
+            ?.takeIf { it.isNotBlank() }
+            ?: defaultGuidanceTip(extractedCategory, extractedUrgency)
+
         return ComplaintTriageSuggestion(
             suggestedCategory = extractedCategory,
             suggestedUrgency = extractedUrgency,
             reason = extractedReason,
-            source = source
+            source = source,
+            guidanceTip = extractedTip
         )
     }
 
@@ -156,8 +163,37 @@ object ComplaintTriageHelper {
             suggestedCategory = category,
             suggestedUrgency = urgency,
             reason = reason,
-            source = ComplaintTriageSuggestion.SOURCE_ON_DEVICE
+            source = ComplaintTriageSuggestion.SOURCE_ON_DEVICE,
+            guidanceTip = defaultGuidanceTip(category, urgency)
         )
+    }
+
+    internal fun defaultGuidanceTip(category: String, urgency: String): String {
+        if (category == Complaint.CATEGORY_GAS && urgency == Complaint.URGENCY_URGENT) {
+            return "Shut off the main gas valve, avoid sparks or switches, and alert 24/7 Main Gate security immediately."
+        }
+        if (category == Complaint.CATEGORY_ELECTRICITY && urgency == Complaint.URGENCY_URGENT) {
+            return "Keep clear of exposed wires, switch off the main breaker if safe, and alert Main Gate security immediately."
+        }
+        if (category == Complaint.CATEGORY_SECURITY && urgency == Complaint.URGENCY_URGENT) {
+            return "Notify 24/7 Main Gate security immediately and note the exact street, time, and any CCTV landmarks."
+        }
+        return when (category) {
+            Complaint.CATEGORY_WATER ->
+                "Attach a clear photo of the leak, meter, or valve and mention best access hours for maintenance."
+            Complaint.CATEGORY_ELECTRICITY ->
+                "Mention whether the outage affects only your plot or the street pole, and attach a photo if safe."
+            Complaint.CATEGORY_GAS ->
+                "Mention your meter location and whether nearby plots are affected so the Sui Gas team can inspect quickly."
+            Complaint.CATEGORY_SEWERAGE ->
+                "Attach a clear photo of the drain or manhole and note the nearest plot/street junction."
+            Complaint.CATEGORY_SECURITY ->
+                "Include exact street/plot details and time of incident so Main Gate security can verify patrol & gate logs."
+            Complaint.CATEGORY_ROAD ->
+                "Attach a wide photo showing the street marker and damage so repair crew can locate and patch it."
+            else ->
+                "Attach a clear photo and include your availability so society staff can follow up smoothly."
+        }
     }
 
     private fun extractJsonField(json: String, key: String): String? {
