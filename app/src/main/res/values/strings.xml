@@ -85,11 +85,13 @@
     <string name="investment_planner_title">Investment Plan Questionnaire</string>
     <string name="investment_planner_subtitle">Enter your budget, goal (Live, Rent, or Resale), and timeline in years to filter and rank matching listings.</string>
     <string name="ai_assistant_title">KB Gardens AI Assistant</string>
-    <string name="ai_assistant_subtitle">Ask about your bills, complaints, or society FAQs in English or Urdu.</string>
-    <string name="ai_input_hint">Ask in English or Urdu…</string>
+    <string name="ai_assistant_subtitle">Ask for step-by-step guidance on bills, payments, complaints, or society FAQs in English or Urdu.</string>
+    <string name="ai_input_hint">Ask for guidance in English or Urdu…</string>
     <string name="ai_send">Send</string>
     <string name="ai_clear_chat">Clear chat</string>
     <string name="ai_privacy_notice">Private &amp; App Check protected: grounded on your plot only.</string>
+    <string name="ai_guided_priorities">Guided Priorities</string>
+    <string name="ai_ask_guide">Ask Guide</string>
     <string name="open_ai_assistant">Ask AI Assistant</string>
     <string name="master_plan_title">KB Gardens Master Plan Map</string>
     <string name="master_plan_subtitle">Fauri Qabza • Fauri Registry (St#1–St#11, 25x30 / 25x40 / 25x50). Tap to pinch-zoom.</string>
