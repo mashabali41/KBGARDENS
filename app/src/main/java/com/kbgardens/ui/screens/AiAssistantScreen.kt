@@ -1,9 +1,13 @@
 package com.kbgardens.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,27 +16,43 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -40,26 +60,38 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kbgardens.R
 import com.kbgardens.ui.ai.AiAssistantViewModel
 import com.kbgardens.ui.ai.AiChatMessage
+import com.kbgardens.ui.ai.AiGuidanceAction
+import com.kbgardens.ui.ai.AiGuidanceDestination
+import com.kbgardens.ui.ai.ProactiveGuidanceTip
 import com.kbgardens.ui.settings.AppLanguage
 import com.kbgardens.ui.settings.kbString
 
 /**
- * Gemini-powered AI chat assistant grounded on the signed-in resident's own bills,
- * complaints, and the society FAQ document, supporting both English and Urdu.
+ * Gemini-powered AI chat assistant & resident guide grounded on the signed-in resident's own
+ * bills, payments, society payment accounts, complaints, announcements, amenities, and FAQs,
+ * with proactive guided priorities and tappable in-app navigation actions.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiAssistantScreen(
     aiAssistantViewModel: AiAssistantViewModel,
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onOpenBills: () -> Unit = {},
+    onPayBill: (String) -> Unit = {},
+    onOpenPaymentHistory: () -> Unit = {},
+    onOpenComplaints: () -> Unit = {},
+    onOpenSocietyMap: () -> Unit = {},
+    onOpenInvest: () -> Unit = {}
 ) {
     val uiState by aiAssistantViewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
@@ -71,20 +103,36 @@ fun AiAssistantScreen(
         }
     }
 
-    val quickPrompts = if (isUrdu) {
-        listOf(
-            "میرے واجب الادا بل کتنے ہیں؟",
-            "میری شکایات کا اسٹیٹس کیا ہے؟",
-            "سوسائٹی کے دفتری اوقات کیا ہیں؟",
-            "بل آن لائن یا رسید سے کیسے جمع کرائیں؟"
-        )
-    } else {
-        listOf(
-            "What are my unpaid bills?",
-            "Status of my complaints?",
-            "What are society office hours?",
-            "How do I pay a bill?"
-        )
+    val dispatchGuidanceAction: (AiGuidanceAction) -> Unit = { action ->
+        when (action.destination) {
+            AiGuidanceDestination.OPEN_BILLS -> onOpenBills()
+            AiGuidanceDestination.PAY_BILL -> {
+                val billId = action.billId
+                if (!billId.isNullOrBlank()) onPayBill(billId) else onOpenBills()
+            }
+            AiGuidanceDestination.OPEN_PAYMENT_HISTORY -> onOpenPaymentHistory()
+            AiGuidanceDestination.OPEN_COMPLAINTS -> onOpenComplaints()
+            AiGuidanceDestination.OPEN_SOCIETY_MAP -> onOpenSocietyMap()
+            AiGuidanceDestination.OPEN_INVEST -> onOpenInvest()
+        }
+    }
+
+    val quickPrompts = uiState.quickPrompts.ifEmpty {
+        if (isUrdu) {
+            listOf(
+                "میرے واجب الادا بل کتنے ہیں؟",
+                "میری شکایات کا اسٹیٹس کیا ہے؟",
+                "سوسائٹی کی سہولیات اور اوقات کیا ہیں؟",
+                "بل آن لائن یا رسید سے کیسے جمع کرائیں؟"
+            )
+        } else {
+            listOf(
+                "What are my unpaid bills?",
+                "Walk me through paying my bill",
+                "Status of my complaints?",
+                "Amenities & society timings?"
+            )
+        }
     }
 
     Scaffold(
@@ -137,11 +185,23 @@ fun AiAssistantScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "${kbString(R.string.ai_privacy_notice)} (${uiState.groundedBillsCount} bills, ${uiState.groundedComplaintsCount} complaints, ${uiState.faqCount} FAQs)",
+                        text = "${kbString(R.string.ai_privacy_notice)} (${uiState.groundedBillsCount} bills, ${uiState.groundedPaymentsCount} payments, ${uiState.groundedComplaintsCount} complaints, ${uiState.faqCount} FAQs)",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
+            }
+
+            if (uiState.proactiveGuidance.isNotEmpty()) {
+                ProactiveGuidanceSection(
+                    tips = uiState.proactiveGuidance,
+                    expanded = uiState.isGuidanceExpanded,
+                    isUrdu = isUrdu,
+                    isSending = uiState.isSending,
+                    onToggleExpanded = aiAssistantViewModel::toggleGuidanceExpanded,
+                    onActionClick = dispatchGuidanceAction,
+                    onAskPrompt = { prompt -> aiAssistantViewModel.sendMessage(prompt) }
+                )
             }
 
             Row(
@@ -175,11 +235,17 @@ fun AiAssistantScreen(
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(
+                itemsIndexed(
                     items = uiState.messages,
-                    key = { it.id }
-                ) { message ->
-                    ChatMessageBubble(message = message)
+                    key = { _, msg -> msg.id }
+                ) { index, message ->
+                    val isLatestAssistantMessage = !message.isUser && index == uiState.messages.lastIndex
+                    ChatMessageBubble(
+                        message = message,
+                        showFollowUps = isLatestAssistantMessage && !uiState.isSending,
+                        onActionClick = dispatchGuidanceAction,
+                        onFollowUpClick = { prompt -> aiAssistantViewModel.sendMessage(prompt) }
+                    )
                 }
 
                 if (uiState.isSending) {
@@ -194,7 +260,7 @@ fun AiAssistantScreen(
                                 strokeWidth = 2.dp
                             )
                             Text(
-                                text = if (isUrdu) "جواب تیار ہو رہا ہے..." else "Thinking...",
+                                text = if (isUrdu) "رہنمائی تیار ہو رہی ہے..." else "Preparing guidance...",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -247,7 +313,148 @@ fun AiAssistantScreen(
 }
 
 @Composable
-private fun ChatMessageBubble(message: AiChatMessage) {
+private fun ProactiveGuidanceSection(
+    tips: List<ProactiveGuidanceTip>,
+    expanded: Boolean,
+    isUrdu: Boolean,
+    isSending: Boolean,
+    onToggleExpanded: () -> Unit,
+    onActionClick: (AiGuidanceAction) -> Unit,
+    onAskPrompt: (String) -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpanded)
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lightbulb,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "${kbString(R.string.ai_guided_priorities)} (${tips.size})",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse guidance" else "Expand guidance",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            AnimatedVisibility(visible = expanded) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    tips.forEach { tip ->
+                        val container = if (tip.isUrgent) {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+                        }
+                        val contentColor = if (tip.isUrgent) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = container),
+                            modifier = Modifier.widthIn(min = 235.dp, max = 275.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = tip.title,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = contentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = tip.detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = contentColor.copy(alpha = 0.92f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (tip.action != null) {
+                                        FilledTonalButton(
+                                            onClick = { onActionClick(tip.action) },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                                        ) {
+                                            Text(
+                                                text = tip.action.label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1
+                                            )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                    if (!tip.suggestedPrompt.isNullOrBlank()) {
+                                        TextButton(
+                                            onClick = { onAskPrompt(tip.suggestedPrompt) },
+                                            enabled = !isSending,
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                            modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                                        ) {
+                                            Text(
+                                                text = if (isUrdu) "گائیڈ سے پوچھیں" else kbString(R.string.ai_ask_guide),
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChatMessageBubble(
+    message: AiChatMessage,
+    showFollowUps: Boolean,
+    onActionClick: (AiGuidanceAction) -> Unit,
+    onFollowUpClick: (String) -> Unit
+) {
     val alignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
     val containerColor = when {
         message.isUser -> MaterialTheme.colorScheme.primaryContainer
@@ -264,35 +471,97 @@ private fun ChatMessageBubble(message: AiChatMessage) {
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = alignment
     ) {
-        Surface(
-            color = containerColor,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.widthIn(max = 310.dp)
+        Column(
+            horizontalAlignment = if (message.isUser) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Surface(
+                color = containerColor,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.widthIn(max = 320.dp)
             ) {
-                if (!message.isUser) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (!message.isUser) {
+                        Text(
+                            text = if (message.isPrivacyRefusal) "Privacy Guardrail" else "KB Gardens AI Guide",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = textColor.copy(alpha = 0.85f)
+                        )
+                    }
                     Text(
-                        text = if (message.isPrivacyRefusal) "Privacy Guardrail" else "KB Gardens AI",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = textColor.copy(alpha = 0.85f)
+                        text = message.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = textColor
                     )
+                    if (!message.isUser && message.actions.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            message.actions.forEach { action ->
+                                FilledTonalButton(
+                                    onClick = { onActionClick(action) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = actionIconFor(action.destination),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = action.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (message.usedFallback) {
+                        Text(
+                            text = "Grounded local guide (Gemini offline/unconfigured)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = textColor.copy(alpha = 0.7f)
+                        )
+                    }
                 }
-                Text(
-                    text = message.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = textColor
-                )
-                if (message.usedFallback) {
-                    Text(
-                        text = "Grounded local summary (Gemini offline/unconfigured)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = textColor.copy(alpha = 0.7f)
-                    )
+            }
+
+            if (showFollowUps && message.followUpPrompts.isNotEmpty()) {
+                FlowRow(
+                    modifier = Modifier.widthIn(max = 320.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    message.followUpPrompts.forEach { followUp ->
+                        SuggestionChip(
+                            onClick = { onFollowUpClick(followUp) },
+                            label = {
+                                Text(
+                                    text = followUp,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+private fun actionIconFor(destination: AiGuidanceDestination): ImageVector = when (destination) {
+    AiGuidanceDestination.OPEN_BILLS -> Icons.AutoMirrored.Filled.ReceiptLong
+    AiGuidanceDestination.PAY_BILL -> Icons.Default.Payments
+    AiGuidanceDestination.OPEN_PAYMENT_HISTORY -> Icons.Default.History
+    AiGuidanceDestination.OPEN_COMPLAINTS -> Icons.Default.ReportProblem
+    AiGuidanceDestination.OPEN_SOCIETY_MAP -> Icons.Default.Map
+    AiGuidanceDestination.OPEN_INVEST -> Icons.AutoMirrored.Filled.TrendingUp
 }

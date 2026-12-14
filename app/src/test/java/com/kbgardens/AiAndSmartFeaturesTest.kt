@@ -1,11 +1,16 @@
 package com.kbgardens
 
+import com.kbgardens.data.model.Announcement
 import com.kbgardens.data.model.Bill
 import com.kbgardens.data.model.Complaint
+import com.kbgardens.data.model.Payment
+import com.kbgardens.data.model.PaymentAccountSettings
 import com.kbgardens.data.model.User
+import com.kbgardens.ui.ai.AiGuidanceDestination
 import com.kbgardens.ui.ai.KbAiAssistantService
 import com.kbgardens.ui.bills.BillAnomalyDetector
 import com.kbgardens.ui.complaints.ComplaintTriageHelper
+import com.kbgardens.ui.map.AmenityMarker
 import com.kbgardens.ui.payments.ReceiptOcrHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,20 +81,23 @@ class AiAndSmartFeaturesTest {
         val gasUrgent = ComplaintTriageHelper.fallbackTriage("Strong Sui Gas smell and leak outside St#2 Plot 4")
         assertEquals(Complaint.CATEGORY_GAS, gasUrgent.suggestedCategory)
         assertEquals(Complaint.URGENCY_URGENT, gasUrgent.suggestedUrgency)
+        assertTrue(gasUrgent.guidanceTip.contains("gas valve", ignoreCase = true))
 
         val urduElec = ComplaintTriageHelper.fallbackTriage("گلی نمبر 3 میں بجلی صبح سے بند ہے")
         assertEquals(Complaint.CATEGORY_ELECTRICITY, urduElec.suggestedCategory)
         assertEquals(Complaint.URGENCY_HIGH, urduElec.suggestedUrgency)
+        assertTrue(urduElec.guidanceTip.isNotBlank())
 
         val parsed = ComplaintTriageHelper.parseTriageResponse(
             rawText = """```json
-                {"category":"SEWERAGE","urgency":"HIGH","reason":"Main drain overflowing on street."}
+                {"category":"SEWERAGE","urgency":"HIGH","reason":"Main drain overflowing on street.","guidanceTip":"Attach a wide photo of the drain."}
             ```""".trimIndent(),
             fallbackDescription = "Drain overflowing"
         )
         assertEquals(Complaint.CATEGORY_SEWERAGE, parsed.suggestedCategory)
         assertEquals(Complaint.URGENCY_HIGH, parsed.suggestedUrgency)
         assertEquals("Main drain overflowing on street.", parsed.reason)
+        assertEquals("Attach a wide photo of the drain.", parsed.guidanceTip)
     }
 
     @Test
@@ -153,6 +161,103 @@ class AiAndSmartFeaturesTest {
         )
         assertNotNull(urReply)
         assertTrue(urReply.contains("3,200"))
+    }
+
+    @Test
+    fun aiAssistant_providesProactiveGuidanceEnrichedContextAndNavigationActions() {
+        val resident = User().apply {
+            uid = "uid_2"
+            name = "Sara Ali"
+            email = "sara@kb.pk"
+            role = User.ROLE_RESIDENT
+            plotId = "St#5_P2"
+        }
+
+        val unpaidWaterBill = bill("b_water", "St#5_P2", Bill.TYPE_WATER, "2026-12", 4500.0)
+        val rejectedPayment = Payment(
+            "p_1", "b_water", "St#5_P2", "uid_2", 4500.0,
+            Payment.METHOD_RAAST, "TID-001", "", Payment.STATUS_REJECTED,
+            1000L, 2000L, "admin_1", "Screenshot cropped, TID unreadable"
+        )
+        val settings = PaymentAccountSettings(
+            "Meezan Bank", "KB Gardens Society", "0101-99887766", "PK00MEZN00001234",
+            "03001112233", "KB Gardens Raast", "Easypaisa", "KB Gardens", "03009998877",
+            "Include plot ID in remarks.", 1000L, "admin_1"
+        )
+        val announcement = Announcement(
+            "a_1", "Water Tank Maintenance", "Supply paused Sunday 10 AM - 2 PM.",
+            Announcement.CATEGORY_MAINTENANCE, Announcement.PRIORITY_URGENT, true,
+            "admin_1", "Admin", 1000L
+        )
+        val dispensary = AmenityMarker(
+            "dispensary", "DISPENSARY", "KB Gardens Dispensary", "Primary Healthcare",
+            "First aid & consultation", "Mon-Sat: 9:00 AM - 9:00 PM",
+            "Below Masjid near St #5 Junction", 0.486f, 0.374f
+        )
+
+        val systemInstruction = KbAiAssistantService.buildSystemInstruction(
+            resident = resident,
+            bills = listOf(unpaidWaterBill),
+            complaints = emptyList(),
+            faqDoc = KbAiAssistantService.parseFaqJson("{}"),
+            preferredLanguageCode = "en",
+            payments = listOf(rejectedPayment),
+            paymentSettings = settings,
+            announcements = listOf(announcement),
+            amenities = listOf(dispensary)
+        )
+        assertTrue(systemInstruction.contains("Screenshot cropped, TID unreadable"))
+        assertTrue(systemInstruction.contains("Meezan Bank"))
+        assertTrue(systemInstruction.contains("03001112233"))
+        assertTrue(systemInstruction.contains("Water Tank Maintenance"))
+        assertTrue(systemInstruction.contains("KB Gardens Dispensary"))
+
+        val tips = KbAiAssistantService.buildProactiveGuidance(
+            resident = resident,
+            bills = listOf(unpaidWaterBill),
+            payments = listOf(rejectedPayment),
+            complaints = emptyList(),
+            announcements = listOf(announcement),
+            urdu = false
+        )
+        assertTrue(tips.any { it.id == "rejected_payment" && it.isUrgent && it.action?.destination == AiGuidanceDestination.PAY_BILL })
+        assertTrue(tips.any { it.id.startsWith("announcement_") && it.isUrgent })
+
+        val howToPayReply = KbAiAssistantService.buildGroundedFallbackReply(
+            query = "How do I pay my bill via Raast or Bank?",
+            bills = listOf(unpaidWaterBill),
+            complaints = emptyList(),
+            faqDoc = KbAiAssistantService.parseFaqJson("{}"),
+            urdu = false,
+            payments = listOf(rejectedPayment),
+            paymentSettings = settings,
+            announcements = listOf(announcement),
+            amenities = listOf(dispensary)
+        )
+        assertTrue(howToPayReply.contains("Meezan Bank"))
+        assertTrue(howToPayReply.contains("03001112233"))
+        assertTrue(howToPayReply.contains("OCR"))
+
+        val amenityReply = KbAiAssistantService.buildGroundedFallbackReply(
+            query = "What are dispensary timings?",
+            bills = emptyList(),
+            complaints = emptyList(),
+            faqDoc = KbAiAssistantService.parseFaqJson("{}"),
+            urdu = false,
+            amenities = listOf(dispensary)
+        )
+        assertTrue(amenityReply.contains("9:00 AM - 9:00 PM"))
+        assertTrue(amenityReply.contains("St #5 Junction"))
+
+        val actions = KbAiAssistantService.resolveGuidanceActions(
+            query = "How do I fix my rejected payment?",
+            replyText = "Tap Resubmit and upload a clear receipt.",
+            bills = listOf(unpaidWaterBill),
+            payments = listOf(rejectedPayment),
+            complaints = emptyList(),
+            urdu = false
+        )
+        assertTrue(actions.any { it.destination == AiGuidanceDestination.PAY_BILL && it.billId == "b_water" })
     }
 
     private fun bill(
