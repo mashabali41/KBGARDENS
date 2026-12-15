@@ -133,7 +133,9 @@ fun KbNavGraph(
     val uiState by authViewModel.uiState.collectAsStateWithLifecycle()
     val preferences by appPreferencesViewModel.state.collectAsStateWithLifecycle()
     val residentBillsState by residentBillsViewModel.uiState.collectAsStateWithLifecycle()
+    val residentPaymentsState by residentPaymentsViewModel.uiState.collectAsStateWithLifecycle()
     val residentComplaintsState by residentComplaintsViewModel.uiState.collectAsStateWithLifecycle()
+    val announcementsState by announcementsViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -166,14 +168,20 @@ fun KbNavGraph(
     LaunchedEffect(
         authenticatedResident,
         residentBillsState.allBills,
+        residentPaymentsState.allPayments,
+        residentPaymentsState.paymentSettings,
         residentComplaintsState.allComplaints,
+        announcementsState.announcements,
         preferences.language
     ) {
         aiAssistantViewModel.updateGroundedContext(
             resident = authenticatedResident,
             bills = residentBillsState.allBills,
             complaints = residentComplaintsState.allComplaints,
-            languageCode = preferences.language.code
+            languageCode = preferences.language.code,
+            payments = residentPaymentsState.allPayments,
+            paymentSettings = residentPaymentsState.paymentSettings,
+            announcements = announcementsState.announcements
         )
     }
 
@@ -435,7 +443,41 @@ fun KbNavGraph(
             composable(KbRoutes.RESIDENT_AI_CHAT) {
                 AiAssistantScreen(
                     aiAssistantViewModel = aiAssistantViewModel,
-                    onNavigateBack = { navController.popBackStack() }
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenBills = {
+                        navController.navigate(KbRoutes.RESIDENT_BILLS) {
+                            popUpTo(KbRoutes.RESIDENT_HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onPayBill = { billId ->
+                        navController.navigate(KbRoutes.residentPayBill(billId))
+                    },
+                    onOpenPaymentHistory = {
+                        navController.navigate(KbRoutes.RESIDENT_PAYMENT_HISTORY)
+                    },
+                    onOpenComplaints = {
+                        navController.navigate(KbRoutes.RESIDENT_COMPLAINTS) {
+                            popUpTo(KbRoutes.RESIDENT_HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenSocietyMap = {
+                        navController.navigate(KbRoutes.SOCIETY_MAP) {
+                            popUpTo(KbRoutes.RESIDENT_HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenInvest = {
+                        navController.navigate(KbRoutes.INVEST) {
+                            popUpTo(KbRoutes.RESIDENT_HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
                 )
             }
 

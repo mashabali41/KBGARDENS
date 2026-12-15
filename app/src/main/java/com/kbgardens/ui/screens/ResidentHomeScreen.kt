@@ -296,7 +296,7 @@ fun ResidentHomeScreen(
                 ) {
                     KbQuickActionTile(
                         title = kbString(R.string.ai_assistant_title),
-                        subtitle = "Bills, FAQs & Urdu/EN help",
+                        subtitle = "Guided bills, FAQs & Urdu/EN",
                         icon = Icons.Default.AutoAwesome,
                         accentColor = MaterialTheme.colorScheme.primary,
                         onClick = onOpenAiAssistant,

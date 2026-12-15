@@ -1,31 +1,55 @@
 {
   "societyName": "KB Gardens (Khuda Bakhsh Housing Project)",
-  "location": "Near DHA Phase 6, Islamabad",
+  "location": "Near DHA Phase 6, Islamabad (Pindi Kashmir Kahota Road)",
   "officeHours": "Monday to Saturday, 9:00 AM to 5:00 PM (closed on Sunday)",
   "faqs": [
     {
       "q": "How do I pay my monthly utility or maintenance bills?",
-      "a": "Open the Bills tab, select an UNPAID bill, and tap Pay Now. You can pay online via the hosted gateway tab or transfer manually to the society's Bank, Raast, or Mobile Wallet account and upload your receipt image with Transaction ID."
+      "a": "Open the Bills tab, select an UNPAID bill, and tap Pay Now. You can pay via Online Gateway (hosted checkout) or transfer manually to the society's Bank, Raast, or Mobile Wallet account shown on the Pay Bill screen and upload your receipt image with Transaction ID."
+    },
+    {
+      "q": "Can the app auto-fill my payment receipt Transaction ID and amount?",
+      "a": "Yes. When you select a manual receipt screenshot (Easypaisa, JazzCash, Raast, or Bank transfer) on the Pay Bill screen, on-device OCR automatically scans the image and pre-fills the Transaction ID and amount for you to verify before submitting."
+    },
+    {
+      "q": "What should I do if my manual payment is rejected?",
+      "a": "Open the rejected bill in Bills or Payment History to read the admin's rejection reason (for example, unclear receipt or mismatched Transaction ID). Tap Resubmit on the bill, upload a clear receipt showing the exact Transaction ID and PKR amount, and submit again."
     },
     {
       "q": "How long does manual payment verification take?",
-      "a": "Society administration reviews submitted receipts in the pending queue, typically within 1 business day. Once approved, your bill status changes to PAID and an official PDF receipt is available for download or sharing."
+      "a": "Society administration reviews submitted receipts in the pending queue, typically within 1 business day. Once approved, your bill status changes to PAID and an official PDF receipt is available in Payment History to download or share."
     },
     {
       "q": "When are bills issued and when are due-date reminders sent?",
       "a": "Monthly Water, Electricity, Gas, and Maintenance bills are issued by administration with a due date shown on each bill. An automated reminder notification is sent 3 days before an unpaid bill's due date."
     },
     {
+      "q": "Why does my bill show an unusual spike or anomaly alert?",
+      "a": "If a bill is more than 40% higher than your plot's previous 3-month average for that same utility, the app flags an anomaly banner. Check for water leaks, meter reading errors, or extra seasonal usage, and submit a complaint with a meter photo if you need admin review."
+    },
+    {
       "q": "How do I submit and track a maintenance complaint?",
-      "a": "Open the Complaints tab, tap +, describe your issue (you can attach a photo), and submit. Administration updates complaint status from OPEN to IN_PROGRESS and RESOLVED with reply notes."
+      "a": "Open the Complaints tab, tap +, describe your issue in English or Urdu (AI Suggest helps pick category, urgency, and safety tips), optionally attach a photo, and submit. Administration updates status from OPEN to IN_PROGRESS and RESOLVED with reply notes."
+    },
+    {
+      "q": "What should I do in an urgent utility or security emergency?",
+      "a": "For gas leaks, sparking wires, or security incidents, first ensure personal safety (shut off gas/main breaker if safe) and alert the 24/7 guarded Main Gate immediately, then submit an URGENT complaint in the Complaints tab with your plot and issue details."
     },
     {
       "q": "What amenities are available inside KB Gardens?",
-      "a": "KB Gardens features a Jamia Masjid, Model School, Medical Dispensary, Fitness & Gym Club, Community Library, Commercial & Visitor Parking, and a 24/7 guarded Main Gate across Streets St#1 to St#11. Open the Map tab to view locations and timings."
+      "a": "KB Gardens features a Jamia Masjid, Model School, Medical Dispensary, Fitness & Gym Center, Library & Public Building, Commercial & Visitor Parking, and a 24/7 guarded Main Gate across Streets St#1 to St#11. Open the Map tab to view exact locations and timings."
+    },
+    {
+      "q": "Where can I see official society announcements and outage notices?",
+      "a": "Recent pinned and urgent notices from administration appear on your Home dashboard under Society Announcements, and you can also ask the AI Assistant for a summary of the latest announcements."
     },
     {
       "q": "How can I check plots available for sale or send a listing inquiry?",
-      "a": "Available-for-sale plots are highlighted on the Map tab, and detailed admin-entered listings are available in the Invest tab where you can filter by budget, goal, and timeline and send an inquiry directly to administration."
+      "a": "Available-for-sale plots are highlighted on the Map tab, and detailed admin-entered listings are available in the Invest tab where you can filter by budget, goal (Live, Rent, or Resale), and timeline and send an inquiry directly to administration."
+    },
+    {
+      "q": "How do I switch between English and Urdu or change light/dark theme?",
+      "a": "Tap the language or theme icon in the top bar of the Home screen (or open Language & Appearance settings) to switch between English and Urdu or select System, Light, or Dark mode."
     },
     {
       "q": "Can I view bills, complaints, or plot ownership details of another resident?",

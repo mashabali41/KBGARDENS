@@ -419,6 +419,13 @@ private fun SubmitComplaintDialog(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer
                             )
+                            if (triageSuggestion.guidanceTip.isNotBlank()) {
+                                Text(
+                                    text = "Tip: ${triageSuggestion.guidanceTip}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }

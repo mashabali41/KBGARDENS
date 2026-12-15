@@ -85,11 +85,13 @@
     <string name="investment_planner_title">سرمایہ کاری پلان سوالنامہ</string>
     <string name="investment_planner_subtitle">اپنا بجٹ، مقصد اور مدت (سالوں میں) درج کریں تاکہ موزوں فہرستیں دیکھی جا سکیں۔</string>
     <string name="ai_assistant_title">کے بی گارڈنز اے آئی اسسٹنٹ</string>
-    <string name="ai_assistant_subtitle">اپنے بلوں، شکایات یا سوسائٹی کے سوالات اردو یا انگریزی میں پوچھیں۔</string>
-    <string name="ai_input_hint">اردو یا انگریزی میں سوال لکھیں…</string>
+    <string name="ai_assistant_subtitle">اپنے بلوں، ادائیگیوں، شکایات یا سوسائٹی کے سوالات کی مرحلہ وار رہنمائی اردو یا انگریزی میں پوچھیں۔</string>
+    <string name="ai_input_hint">اردو یا انگریزی میں رہنمائی پوچھیں…</string>
     <string name="ai_send">بھیجیں</string>
     <string name="ai_clear_chat">چیٹ صاف کریں</string>
-    <string name="ai_privacy_notice">پرائیویٹ اور محفوظ: صرف آپ کے اپنے پلاٹ کے بل، شکایات اور سوسائٹی معلومات تک محدود۔</string>
+    <string name="ai_privacy_notice">پرائیویٹ اور محفوظ: صرف آپ کے اپنے پلاٹ کے بل، ادائیگیاں، شکایات اور سوسائٹی معلومات تک محدود۔</string>
+    <string name="ai_guided_priorities">فوری رہنمائی</string>
+    <string name="ai_ask_guide">گائیڈ سے پوچھیں</string>
     <string name="open_ai_assistant">اے آئی اسسٹنٹ سے پوچھیں</string>
     <string name="master_plan_title">کے بی گارڈنز ماسٹر پلان نقشہ</string>
     <string name="master_plan_subtitle">فوری قبضہ • فوری رجسٹری (گلی 1 تا 11)۔ زوم کر کے پلاٹ دیکھنے کے لیے ٹیپ کریں۔</string>
