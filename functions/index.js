@@ -21,13 +21,16 @@ const PAYMENT_GATEWAY_WEBHOOK_SECRET = defineSecret("PAYMENT_GATEWAY_WEBHOOK_SEC
 
 // Non-secret gateway configuration via Firebase parameterized config (.env / deploy params).
 const PAYMENT_GATEWAY_PROVIDER = defineString("PAYMENT_GATEWAY_PROVIDER", {
-  default: "HOSTED_GATEWAY",
+  default: "SAFEPAY",
+});
+const PAYMENT_GATEWAY_ENV = defineString("PAYMENT_GATEWAY_ENV", {
+  default: "sandbox",
 });
 const PAYMENT_GATEWAY_CHECKOUT_BASE_URL = defineString("PAYMENT_GATEWAY_CHECKOUT_BASE_URL", {
-  default: "https://checkout.kbgardens.example/pay",
+  default: "",
 });
 const PAYMENT_RETURN_URL = defineString("PAYMENT_RETURN_URL", {
-  default: "https://kbgardens.example/payment-return",
+  default: "",
 });
 
 /**
@@ -428,6 +431,8 @@ exports.createPayment = onCall(
     const paymentRef = db.collection(PAYMENTS_COLLECTION).doc();
     const paymentId = paymentRef.id;
     const gateway = resolveConfiguredGateway();
+    const returnUrl = resolveReturnUrl();
+    const cancelUrl = buildCancelReturnUrl(returnUrl);
 
     let session;
     try {
@@ -441,8 +446,9 @@ exports.createPayment = onCall(
         amountPkr,
         utilityType: bill.utilityType || "",
         billingMonth: bill.billingMonth || "",
-        returnUrl: PAYMENT_RETURN_URL.value(),
-        webhookUrl: "",
+        returnUrl,
+        cancelUrl,
+        webhookUrl: resolveFunctionUrl("paymentGatewayWebhook"),
       });
     } catch (err) {
       throw new HttpsError(
@@ -507,7 +513,7 @@ exports.createPayment = onCall(
  */
 exports.paymentGatewayWebhook = onRequest(
   {
-    secrets: [PAYMENT_GATEWAY_WEBHOOK_SECRET],
+    secrets: [PAYMENT_GATEWAY_API_KEY, PAYMENT_GATEWAY_SECRET_KEY, PAYMENT_GATEWAY_WEBHOOK_SECRET],
   },
   async (req, res) => {
     if (req.method !== "POST") {
@@ -527,85 +533,22 @@ exports.paymentGatewayWebhook = onRequest(
       return;
     }
 
-    const paymentId = verification.paymentId;
-    const paymentRef = db.collection(PAYMENTS_COLLECTION).doc(paymentId);
-    const now = Date.now();
-
     try {
-      const result = await db.runTransaction(async (transaction) => {
-        const paymentSnap = await transaction.get(paymentRef);
-        if (!paymentSnap.exists) {
-          return { statusCode: 404, body: { error: "Payment record not found." } };
-        }
+      const paymentRef = await resolvePaymentDocRef(
+        verification.paymentId,
+        verification.gatewaySessionId
+      );
+      if (!paymentRef) {
+        res.status(404).json({ error: "Payment record not found." });
+        return;
+      }
 
-        const payment = paymentSnap.data();
-        if (payment.status === "PAID" || payment.status === "APPROVED") {
-          return {
-            statusCode: 200,
-            body: { received: true, alreadyProcessed: true, paymentId, status: payment.status },
-          };
-        }
-
-        if (verification.outcome === "PAID") {
-          if (
-            typeof verification.amountPkr === "number" &&
-            Math.abs(verification.amountPkr - Number(payment.amountPkr)) > 0.01
-          ) {
-            return {
-              statusCode: 400,
-              body: { error: "Webhook amount does not match authoritative bill amount." },
-            };
-          }
-
-          const billRef = db.collection(BILLS_COLLECTION).doc(payment.billId);
-          const billSnap = await transaction.get(billRef);
-          const receiptNumber = buildReceiptNumber(paymentId, now);
-
-          transaction.update(paymentRef, {
-            status: "PAID",
-            gatewayTransactionId: verification.gatewayTransactionId || null,
-            referenceNumber: verification.gatewayTransactionId || payment.referenceNumber || null,
-            reviewedAt: now,
-            reviewedBy: "GATEWAY_WEBHOOK",
-            reviewedByName: gateway.providerName,
-            rejectionReason: "",
-            receiptNumber,
-            receiptGeneratedAt: now,
-          });
-
-          if (billSnap.exists && billSnap.data()?.status !== "PAID") {
-            transaction.update(billRef, {
-              status: "PAID",
-              paidAt: now,
-            });
-          }
-
-          return {
-            statusCode: 200,
-            body: { received: true, paymentId, status: "PAID", receiptNumber },
-          };
-        }
-
-        // FAILED or CANCELLED
-        const reason = verification.failureReason ||
-          (verification.outcome === "CANCELLED"
-            ? "Payment was cancelled at checkout."
-            : "Payment failed at gateway.");
-
-        transaction.update(paymentRef, {
-          status: "FAILED",
-          gatewayTransactionId: verification.gatewayTransactionId || null,
-          reviewedAt: now,
-          reviewedBy: "GATEWAY_WEBHOOK",
-          reviewedByName: gateway.providerName,
-          rejectionReason: reason,
-        });
-
-        return {
-          statusCode: 200,
-          body: { received: true, paymentId, status: "FAILED" },
-        };
-      });
+      const result = await applyGatewaySettlement(
+        paymentRef,
+        gateway.providerName,
+        verification,
+        "GATEWAY_WEBHOOK"
+      );
 
       res.status(result.statusCode).json(result.body);
     } catch (err) {
@@ -616,14 +559,301 @@ exports.paymentGatewayWebhook = onRequest(
   }
 );
 
+/**
+ * Callable Cloud Function allowing the signed-in resident (or admin) to reconcile
+ * an active gateway payment directly with the gateway API (e.g. Safepay Reporter API)
+ * if they return to the app before the asynchronous webhook arrives.
+ */
+exports.verifyPaymentStatus = onCall(
+  {
+    secrets: [PAYMENT_GATEWAY_API_KEY, PAYMENT_GATEWAY_SECRET_KEY],
+  },
+  async (request) => {
+    if (!request.auth) {
+      throw new HttpsError("unauthenticated", "Authentication is required.");
+    }
+
+    const paymentId = request.data && typeof request.data.paymentId === "string"
+      ? request.data.paymentId.trim()
+      : "";
+    if (!paymentId) {
+      throw new HttpsError("invalid-argument", "paymentId is required.");
+    }
+
+    const paymentRef = db.collection(PAYMENTS_COLLECTION).doc(paymentId);
+    const paymentSnap = await paymentRef.get();
+    if (!paymentSnap.exists) {
+      throw new HttpsError("not-found", "Payment record not found.");
+    }
+
+    const payment = paymentSnap.data();
+    const uid = request.auth.uid;
+    if (payment.residentUid !== uid) {
+      const callerSnap = await db.collection(USERS_COLLECTION).doc(uid).get();
+      const caller = callerSnap.exists ? callerSnap.data() : null;
+      if (!caller || caller.role !== "admin" || caller.active === false) {
+        throw new HttpsError("permission-denied", "You do not have access to this payment.");
+      }
+    }
+
+    if (payment.status === "PAID" || payment.status === "APPROVED" || payment.status === "FAILED") {
+      return {
+        paymentId,
+        status: payment.status,
+        receiptNumber: payment.receiptNumber || null,
+        gatewayTransactionId: payment.gatewayTransactionId || null,
+      };
+    }
+
+    const gateway = resolveConfiguredGateway();
+    let statusCheck;
+    try {
+      statusCheck = await gateway.fetchPaymentStatus({
+        paymentId,
+        gatewaySessionId: payment.gatewaySessionId || "",
+      });
+    } catch (err) {
+      throw new HttpsError(
+        "unavailable",
+        err && err.message ? err.message : "Unable to check gateway payment status."
+      );
+    }
+
+    if (!statusCheck.supported || !statusCheck.outcome || statusCheck.outcome === "PENDING") {
+      return {
+        paymentId,
+        status: payment.status || "PENDING",
+        receiptNumber: null,
+        gatewayTransactionId: statusCheck.gatewayTransactionId || null,
+      };
+    }
+
+    const settlement = await applyGatewaySettlement(
+      paymentRef,
+      gateway.providerName,
+      statusCheck,
+      "GATEWAY_STATUS_SYNC"
+    );
+    if (settlement.statusCode >= 400) {
+      throw new HttpsError("failed-precondition", settlement.body?.error || "Status mismatch.");
+    }
+
+    return {
+      paymentId,
+      status: settlement.body.status,
+      receiptNumber: settlement.body.receiptNumber || null,
+      gatewayTransactionId: statusCheck.gatewayTransactionId || null,
+    };
+  }
+);
+
+/**
+ * Mobile-friendly return landing page for Chrome Custom Tab checkout redirects.
+ */
+exports.paymentReturn = onRequest((req, res) => {
+  const statusParam = String(req.query.status || "").trim().toLowerCase();
+  const isCancelled = statusParam === "cancelled" || statusParam === "cancel" || statusParam === "failed";
+  const orderId = escapeHtml(String(req.query.order_id || req.query.paymentId || ""));
+  const tracker = escapeHtml(String(req.query.beacon || req.query.tracker || ""));
+
+  const heading = isCancelled ? "Payment Cancelled" : "Payment Submitted";
+  const message = isCancelled
+    ? "Your online checkout was cancelled. Return to the KB Gardens app to retry or upload a manual receipt."
+    : "Please close this browser tab and return to the KB Gardens app. Your bill updates automatically once confirmed.";
+  const accentColor = isCancelled ? "#B3261E" : "#1B5E20";
+
+  res.status(200).set("Content-Type", "text/html; charset=utf-8").send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${heading} — KB Gardens</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 24px; background: #f6f8f5; color: #1b1c18; display: flex; min-height: 90vh; align-items: center; justify-content: center; }
+    .card { max-width: 420px; width: 100%; background: #ffffff; border-radius: 16px; padding: 28px 24px; box-shadow: 0 4px 18px rgba(0,0,0,0.08); text-align: center; }
+    .badge { display: inline-block; padding: 6px 14px; border-radius: 999px; background: ${accentColor}; color: #fff; font-weight: 600; font-size: 13px; margin-bottom: 14px; }
+    h1 { font-size: 22px; margin: 0 0 10px; color: ${accentColor}; }
+    p { font-size: 15px; line-height: 1.5; color: #444746; margin: 0 0 16px; }
+    .meta { font-size: 12px; color: #747775; word-break: break-all; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">KB Gardens</div>
+    <h1>${heading}</h1>
+    <p>${message}</p>
+    ${orderId ? `<div class="meta">Payment ID: ${orderId}</div>` : ""}
+    ${tracker ? `<div class="meta">Tracker: ${tracker}</div>` : ""}
+  </div>
+</body>
+</html>`);
+});
+
+async function resolvePaymentDocRef(paymentId, gatewaySessionId) {
+  if (paymentId) {
+    const directRef = db.collection(PAYMENTS_COLLECTION).doc(paymentId);
+    const directSnap = await directRef.get();
+    if (directSnap.exists) {
+      return directRef;
+    }
+  }
+  if (gatewaySessionId) {
+    const bySession = await db
+      .collection(PAYMENTS_COLLECTION)
+      .where("gatewaySessionId", "==", gatewaySessionId)
+      .limit(1)
+      .get();
+    if (!bySession.empty) {
+      return bySession.docs[0].ref;
+    }
+  }
+  return null;
+}
+
+async function applyGatewaySettlement(paymentRef, providerName, verification, reviewerTag) {
+  const now = Date.now();
+  return db.runTransaction(async (transaction) => {
+    const paymentSnap = await transaction.get(paymentRef);
+    if (!paymentSnap.exists) {
+      return { statusCode: 404, body: { error: "Payment record not found." } };
+    }
+
+    const payment = paymentSnap.data();
+    const paymentId = paymentRef.id;
+    if (payment.status === "PAID" || payment.status === "APPROVED") {
+      return {
+        statusCode: 200,
+        body: {
+          received: true,
+          alreadyProcessed: true,
+          paymentId,
+          status: payment.status,
+          receiptNumber: payment.receiptNumber || null,
+        },
+      };
+    }
+
+    if (verification.outcome === "PAID") {
+      if (
+        typeof verification.amountPkr === "number" &&
+        Math.abs(verification.amountPkr - Number(payment.amountPkr)) > 0.01
+      ) {
+        return {
+          statusCode: 400,
+          body: { error: "Gateway amount does not match authoritative bill amount." },
+        };
+      }
+
+      const billRef = db.collection(BILLS_COLLECTION).doc(payment.billId);
+      const billSnap = await transaction.get(billRef);
+      const receiptNumber = buildReceiptNumber(paymentId, now);
+
+      transaction.update(paymentRef, {
+        status: "PAID",
+        gatewayTransactionId: verification.gatewayTransactionId || null,
+        referenceNumber: verification.gatewayTransactionId || payment.referenceNumber || null,
+        webhookEventId: verification.eventId || null,
+        reviewedAt: now,
+        reviewedBy: reviewerTag,
+        reviewedByName: providerName,
+        rejectionReason: "",
+        receiptNumber,
+        receiptGeneratedAt: now,
+      });
+
+      if (billSnap.exists && billSnap.data()?.status !== "PAID") {
+        transaction.update(billRef, {
+          status: "PAID",
+          paidAt: now,
+        });
+      }
+
+      return {
+        statusCode: 200,
+        body: { received: true, paymentId, status: "PAID", receiptNumber },
+      };
+    }
+
+    const reason = verification.failureReason ||
+      (verification.outcome === "CANCELLED"
+        ? "Payment was cancelled at checkout."
+        : "Payment failed at gateway.");
+
+    transaction.update(paymentRef, {
+      status: "FAILED",
+      gatewayTransactionId: verification.gatewayTransactionId || null,
+      webhookEventId: verification.eventId || null,
+      reviewedAt: now,
+      reviewedBy: reviewerTag,
+      reviewedByName: providerName,
+      rejectionReason: reason,
+    });
+
+    return {
+      statusCode: 200,
+      body: { received: true, paymentId, status: "FAILED" },
+    };
+  });
+}
+
 function resolveConfiguredGateway() {
   return createPaymentGateway({
     provider: PAYMENT_GATEWAY_PROVIDER.value(),
+    environment: PAYMENT_GATEWAY_ENV.value(),
     checkoutBaseUrl: PAYMENT_GATEWAY_CHECKOUT_BASE_URL.value(),
     apiKey: safeSecretValue(PAYMENT_GATEWAY_API_KEY),
     secretKey: safeSecretValue(PAYMENT_GATEWAY_SECRET_KEY),
     webhookSecret: safeSecretValue(PAYMENT_GATEWAY_WEBHOOK_SECRET),
   });
+}
+
+function resolveReturnUrl() {
+  const configured = (PAYMENT_RETURN_URL.value() || "").trim();
+  if (configured && !configured.includes(".example")) {
+    return configured;
+  }
+  return resolveFunctionUrl("paymentReturn");
+}
+
+function buildCancelReturnUrl(returnUrl) {
+  if (!returnUrl) return "";
+  try {
+    const url = new URL(returnUrl);
+    url.searchParams.set("status", "cancelled");
+    return url.toString();
+  } catch {
+    return returnUrl;
+  }
+}
+
+function resolveFunctionUrl(functionName) {
+  const projectId = resolveProjectId();
+  if (!projectId) return "";
+  const region = process.env.FUNCTION_REGION || "us-central1";
+  return `https://${region}-${projectId}.cloudfunctions.net/${functionName}`;
+}
+
+function resolveProjectId() {
+  if (process.env.GCLOUD_PROJECT) return process.env.GCLOUD_PROJECT.trim();
+  if (process.env.GCP_PROJECT) return process.env.GCP_PROJECT.trim();
+  if (process.env.FIREBASE_CONFIG) {
+    try {
+      const cfg = JSON.parse(process.env.FIREBASE_CONFIG);
+      if (cfg && typeof cfg.projectId === "string") return cfg.projectId.trim();
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+
+function escapeHtml(raw) {
+  return String(raw || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function safeSecretValue(secretParam) {
