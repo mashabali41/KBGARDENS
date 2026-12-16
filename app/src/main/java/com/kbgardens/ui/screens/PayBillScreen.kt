@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -325,11 +326,13 @@ fun PayBillScreen(
                 OnlineGatewayTabContent(
                     bill = bill,
                     isCreatingSession = paymentsUiState.isCreatingGatewaySession,
+                    isCheckingStatus = paymentsUiState.isCheckingGatewayStatus,
                     activePaymentId = paymentsUiState.activeGatewayPaymentId,
                     activePayment = activeGatewayPayment,
                     onStartCheckout = {
                         bill.id?.let(residentPaymentsViewModel::startOnlineGatewayPayment)
                     },
+                    onCheckStatus = residentPaymentsViewModel::verifyActiveGatewayStatus,
                     onReopenCheckout = { url ->
                         launchCheckoutInCustomTab(context, url)
                     },
@@ -579,9 +582,11 @@ fun PayBillScreen(
 private fun OnlineGatewayTabContent(
     bill: Bill,
     isCreatingSession: Boolean,
+    isCheckingStatus: Boolean,
     activePaymentId: String?,
     activePayment: Payment?,
     onStartCheckout: () -> Unit,
+    onCheckStatus: () -> Unit,
     onReopenCheckout: (String) -> Unit,
     onResetSession: () -> Unit
 ) {
@@ -606,12 +611,12 @@ private fun OnlineGatewayTabContent(
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Instant Online Checkout",
+                        text = "Instant Online Checkout (Safepay)",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
                     )
                 }
                 Text(
-                    text = "Pay ${BillFormatters.formatPkr(bill.amountPkr)} securely in a browser Custom Tab. Your payment status updates automatically as soon as the gateway confirms.",
+                    text = "Pay ${BillFormatters.formatPkr(bill.amountPkr)} via Debit/Credit Card, Mobile Wallet, or Bank Transfer in a secure Safepay checkout tab. Status updates automatically once confirmed.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -710,16 +715,44 @@ private fun OnlineGatewayTabContent(
                             )
                         }
                         Text(
-                            text = "Payment ID: $activePaymentId • Status: $status",
+                            text = buildString {
+                                append("Payment ID: $activePaymentId • Status: $status")
+                                activePayment?.gatewayProvider?.takeIf { it.isNotBlank() }?.let {
+                                    append(" ($it)")
+                                }
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                         Text(
-                            text = "Complete payment in the checkout tab. This screen updates live once the webhook verifies your payment.",
+                            text = "Complete payment in the checkout tab. This screen updates live once the webhook verifies your payment, or tap Check Status after returning.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                     }
+                }
+
+                OutlinedButton(
+                    onClick = onCheckStatus,
+                    enabled = !isCheckingStatus,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                ) {
+                    if (isCheckingStatus) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isCheckingStatus) "Checking Gateway Status..." else "Check Payment Status")
                 }
 
                 val checkoutUrl = activePayment?.checkoutUrl

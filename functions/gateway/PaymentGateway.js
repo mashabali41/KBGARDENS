@@ -1,8 +1,8 @@
 /**
  * Swappable payment gateway interface for KB Gardens Cloud Functions.
  *
- * Implement this class for your chosen provider (e.g. PayFast, JazzCash,
- * EasyPaisa, Safepay, or Stripe) and register it in `functions/gateway/index.js`.
+ * Implement this class for your chosen provider (e.g. Safepay, PayFast,
+ * JazzCash, EasyPaisa, or Stripe) and register it in `functions/gateway/index.js`.
  */
 class PaymentGateway {
   /**
@@ -28,6 +28,7 @@ class PaymentGateway {
    * @param {string} params.utilityType
    * @param {string} params.billingMonth
    * @param {string} params.returnUrl
+   * @param {string} [params.cancelUrl]
    * @param {string} params.webhookUrl
    * @returns {Promise<{
    *   checkoutUrl: string,
@@ -52,7 +53,9 @@ class PaymentGateway {
    *   valid: boolean,
    *   error?: string,
    *   paymentId?: string,
+   *   gatewaySessionId?: string,
    *   gatewayTransactionId?: string,
+   *   eventId?: string,
    *   amountPkr?: number,
    *   outcome?: "PAID" | "FAILED" | "CANCELLED",
    *   failureReason?: string
@@ -61,6 +64,25 @@ class PaymentGateway {
   // eslint-disable-next-line no-unused-vars
   verifyAndParseWebhook(requestContext) {
     throw new Error("PaymentGateway.verifyAndParseWebhook() must be implemented.");
+  }
+
+  /**
+   * Optional server-to-server status reconciliation for an active gateway session.
+   *
+   * @param {object} params
+   * @param {string} params.paymentId
+   * @param {string} params.gatewaySessionId
+   * @returns {Promise<{
+   *   supported: boolean,
+   *   outcome?: "PENDING" | "PAID" | "FAILED" | "CANCELLED",
+   *   gatewayTransactionId?: string,
+   *   amountPkr?: number,
+   *   failureReason?: string
+   * }>}
+   */
+  // eslint-disable-next-line no-unused-vars
+  async fetchPaymentStatus(params) {
+    return { supported: false };
   }
 }
 
