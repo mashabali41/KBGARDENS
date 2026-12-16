@@ -82,7 +82,31 @@ public class PaymentRepository {
         }
     }
 
+    public static final class GatewayPaymentStatusResult {
+        @NonNull
+        public final String paymentId;
+        @NonNull
+        public final String status;
+        @Nullable
+        public final String receiptNumber;
+        @Nullable
+        public final String gatewayTransactionId;
+
+        public GatewayPaymentStatusResult(
+                @NonNull String paymentId,
+                @NonNull String status,
+                @Nullable String receiptNumber,
+                @Nullable String gatewayTransactionId
+        ) {
+            this.paymentId = paymentId;
+            this.status = status;
+            this.receiptNumber = receiptNumber;
+            this.gatewayTransactionId = gatewayTransactionId;
+        }
+    }
+
     private static final String FN_CREATE_PAYMENT = "createPayment";
+    private static final String FN_VERIFY_PAYMENT_STATUS = "verifyPaymentStatus";
 
     private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
 
@@ -248,6 +272,45 @@ public class PaymentRepository {
                         throw new IllegalStateException("Payment gateway did not return a checkout URL.");
                     }
                     return new GatewayCheckoutSession(paymentId, checkoutUrl, provider, reference);
+                });
+    }
+
+    /**
+     * Invokes the {@code verifyPaymentStatus} Cloud Function to reconcile an active
+     * gateway payment directly with the gateway API (e.g. Safepay) if webhook delivery is delayed.
+     */
+    @NonNull
+    public Task<GatewayPaymentStatusResult> verifyGatewayPaymentStatus(@NonNull String paymentId) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("paymentId", paymentId);
+
+        return getFunctions()
+                .getHttpsCallable(FN_VERIFY_PAYMENT_STATUS)
+                .call(payload)
+                .continueWith(task -> {
+                    if (!task.isSuccessful()) {
+                        Exception ex = task.getException();
+                        throw ex != null ? ex : new IllegalStateException("Unable to verify payment status.");
+                    }
+                    HttpsCallableResult result = task.getResult();
+                    Object rawData = result != null ? result.getData() : null;
+                    if (!(rawData instanceof Map<?, ?>)) {
+                        throw new IllegalStateException("Unexpected response from payment status check.");
+                    }
+                    Map<?, ?> map = (Map<?, ?>) rawData;
+                    String resolvedId = map.get("paymentId") != null
+                            ? String.valueOf(map.get("paymentId")).trim()
+                            : paymentId;
+                    String status = map.get("status") != null
+                            ? String.valueOf(map.get("status")).trim()
+                            : Payment.STATUS_PENDING;
+                    String receiptNo = map.get("receiptNumber") != null
+                            ? String.valueOf(map.get("receiptNumber")).trim()
+                            : null;
+                    String gwTxId = map.get("gatewayTransactionId") != null
+                            ? String.valueOf(map.get("gatewayTransactionId")).trim()
+                            : null;
+                    return new GatewayPaymentStatusResult(resolvedId, status, receiptNo, gwTxId);
                 });
     }
 

@@ -93,22 +93,26 @@ Native Android application for **KB Gardens (Khuda Bakhsh Housing Project)** nea
 
 ## Firebase & Cloud Functions Deployment
 
-1. **Install & Configure Gateway Secrets:**
-   The online payment gateway (`functions/gateway/PaymentGateway.js`) reads credentials from Firebase Secret Manager (`HmacHostedGateway` by default; swap `createPaymentGateway` in `functions/gateway/index.js` when connecting JazzCash, EasyPaisa, PayFast, or Safepay):
+1. **Install & Configure Safepay Gateway Secrets:**
+   The online payment gateway (`functions/gateway/SafepayGateway.js`, defaulting to `PAYMENT_GATEWAY_PROVIDER=SAFEPAY` and `PAYMENT_GATEWAY_ENV=sandbox`) reads credentials from Firebase Secret Manager (`HmacHostedGateway` remains available if `PAYMENT_GATEWAY_PROVIDER=HOSTED_GATEWAY`):
    ```bash
    cd functions
    npm install
+   npm test
    cd ..
 
    firebase login
    firebase use <your-project-id>
 
-   firebase functions:secrets:set PAYMENT_GATEWAY_API_KEY
-   firebase functions:secrets:set PAYMENT_GATEWAY_SECRET_KEY
-   firebase functions:secrets:set PAYMENT_GATEWAY_WEBHOOK_SECRET
+   # From your Safepay Merchant Dashboard (Sandbox or Production):
+   firebase functions:secrets:set PAYMENT_GATEWAY_API_KEY       # Safepay public/merchant API key (sec_...)
+   firebase functions:secrets:set PAYMENT_GATEWAY_SECRET_KEY    # Safepay merchant secret (X-SFPY-MERCHANT-SECRET)
+   firebase functions:secrets:set PAYMENT_GATEWAY_WEBHOOK_SECRET # Safepay webhook signing secret (X-SFPY-SIGNATURE)
    ```
+   To switch from Safepay **Sandbox** to **Production**, set `PAYMENT_GATEWAY_ENV=production` in `functions/.env` (or during `firebase deploy`), and register your deployed webhook URL in your Safepay Dashboard:
+   `https://<region>-<project-id>.cloudfunctions.net/paymentGatewayWebhook`
 2. **Deploy Security Rules, Functions, and Scheduled Jobs:**
-   > **Note:** Deploying Cloud Functions (`createPayment`, `paymentGatewayWebhook`, FCM triggers, and `sendDueBillReminders` scheduled daily at `09:00 Asia/Karachi`) requires the Firebase **Blaze** billing plan.
+   > **Note:** Deploying Cloud Functions (`createPayment`, `verifyPaymentStatus`, `paymentGatewayWebhook`, `paymentReturn`, FCM triggers, and `sendDueBillReminders` scheduled daily at `09:00 Asia/Karachi`) requires the Firebase **Blaze** billing plan.
    ```bash
    firebase deploy --only firestore:rules,storage,functions
    ```
