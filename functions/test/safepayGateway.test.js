@@ -8,7 +8,7 @@ const { HmacHostedGateway } = require("../gateway/HmacHostedGateway");
 const { createPaymentGateway } = require("../gateway");
 const { createServer } = require("../server");
 
-test("SafepayGateway creates v3 checkout session with paisa amount and return/cancel URLs", async () => {
+test("SafepayGateway creates hosted /order/v1/init session and /components checkout URL", async () => {
   const requests = [];
   const mockFetch = async (url, options) => {
     requests.push({ url, options });
@@ -17,9 +17,8 @@ test("SafepayGateway creates v3 checkout session with paisa amount and return/ca
       status: 200,
       json: async () => ({
         data: {
-          tracker: {
-            token: "track_test_123456",
-          },
+          token: "track_test_123456",
+          state: "TRACKER_STARTED",
         },
       }),
     };
@@ -51,15 +50,15 @@ test("SafepayGateway creates v3 checkout session with paisa amount and return/ca
   assert.equal(session.gatewayOrderRef, "KBG-SP-PAY_ABC1");
 
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, "https://sandbox.api.getsafepay.com/order/payments/v3/");
-  assert.equal(requests[0].options.headers["X-SFPY-MERCHANT-SECRET"], "merchant_secret_xyz");
+  assert.equal(requests[0].url, "https://sandbox.api.getsafepay.com/order/v1/init");
   const sentBody = JSON.parse(requests[0].options.body);
-  assert.equal(sentBody.merchant_api_key, "sec_sandbox_api_key");
-  assert.equal(sentBody.amount, 325050);
+  assert.equal(sentBody.client, "sec_sandbox_api_key");
+  assert.equal(sentBody.amount, 3250.5);
   assert.equal(sentBody.currency, "PKR");
+  assert.equal(sentBody.environment, "sandbox");
 
   const parsedUrl = new URL(session.checkoutUrl);
-  assert.equal(parsedUrl.origin + parsedUrl.pathname, "https://sandbox.api.getsafepay.com/checkout/pay");
+  assert.equal(parsedUrl.origin + parsedUrl.pathname, "https://sandbox.api.getsafepay.com/components");
   assert.equal(parsedUrl.searchParams.get("env"), "sandbox");
   assert.equal(parsedUrl.searchParams.get("beacon"), "track_test_123456");
   assert.equal(parsedUrl.searchParams.get("order_id"), "pay_abc12345");
@@ -75,7 +74,7 @@ test("SafepayGateway creates v3 checkout session with paisa amount and return/ca
   );
 });
 
-test("SafepayGateway falls back to /order/v1/init when secretKey is omitted", async () => {
+test("SafepayGateway targets production /order/v1/init and getsafepay.com/components", async () => {
   const requests = [];
   const mockFetch = async (url, options) => {
     requests.push({ url, options });
@@ -108,7 +107,7 @@ test("SafepayGateway falls back to /order/v1/init when secretKey is omitted", as
   assert.equal(sentBody.client, "sec_live_api_key");
   assert.equal(sentBody.amount, 1500);
   assert.equal(sentBody.environment, "production");
-  assert.ok(session.checkoutUrl.startsWith("https://www.getsafepay.com/checkout/pay?"));
+  assert.ok(session.checkoutUrl.startsWith("https://www.getsafepay.com/components?"));
 });
 
 test("SafepayGateway verifies v2 webhook signature with timestamp and parses minor-unit amount", () => {

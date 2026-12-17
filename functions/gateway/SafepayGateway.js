@@ -3,8 +3,8 @@ const { PaymentGateway } = require("./PaymentGateway");
 
 const SANDBOX_API_BASE = "https://sandbox.api.getsafepay.com";
 const PRODUCTION_API_BASE = "https://api.getsafepay.com";
-const SANDBOX_CHECKOUT_URL = "https://sandbox.api.getsafepay.com/checkout/pay";
-const PRODUCTION_CHECKOUT_URL = "https://www.getsafepay.com/checkout/pay";
+const SANDBOX_CHECKOUT_URL = "https://sandbox.api.getsafepay.com/components";
+const PRODUCTION_CHECKOUT_URL = "https://www.getsafepay.com/components";
 const DEFAULT_TIMESTAMP_TOLERANCE_MS = 5 * 60 * 1000;
 
 /**
@@ -86,33 +86,18 @@ class SafepayGateway extends PaymentGateway {
   }
 
   async _initializeTracker(amountPkr) {
-    const useV3 = Boolean(this.secretKey);
-    const endpoint = useV3
-      ? `${this.apiBaseUrl}/order/payments/v3/`
-      : `${this.apiBaseUrl}/order/v1/init`;
-
+    // Use Safepay's hosted-checkout order initialization endpoint (/order/v1/init)
+    // so the generated tracker starts in TRACKER_STARTED state for /components checkout.
+    const endpoint = `${this.apiBaseUrl}/order/v1/init`;
     const headers = {
       "Content-Type": "application/json",
     };
-    if (useV3) {
-      headers["X-SFPY-MERCHANT-SECRET"] = this.secretKey;
-    }
-
-    const payload = useV3
-      ? {
-          merchant_api_key: this.apiKey,
-          amount: Math.round(amountPkr * 100),
-          currency: "PKR",
-          intent: "CYBERSOURCE",
-          mode: "payment",
-          entry_mode: "raw",
-        }
-      : {
-          client: this.apiKey,
-          amount: Number(amountPkr.toFixed(2)),
-          currency: "PKR",
-          environment: this.environment,
-        };
+    const payload = {
+      client: this.apiKey,
+      amount: Number(amountPkr.toFixed(2)),
+      currency: "PKR",
+      environment: this.environment,
+    };
 
     const response = await this.fetchImpl(endpoint, {
       method: "POST",
