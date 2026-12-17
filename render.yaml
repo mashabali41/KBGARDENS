@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: kb-gardens-safepay
+    runtime: node
+    plan: free
+    rootDir: functions
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PAYMENT_GATEWAY_PROVIDER
+        value: SAFEPAY
+      - key: PAYMENT_GATEWAY_ENV
+        value: sandbox
+      - key: PAYMENT_GATEWAY_API_KEY
+        sync: false
+      - key: PAYMENT_GATEWAY_SECRET_KEY
+        sync: false
+      - key: PAYMENT_GATEWAY_WEBHOOK_SECRET
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: PUBLIC_BASE_URL
+        sync: false

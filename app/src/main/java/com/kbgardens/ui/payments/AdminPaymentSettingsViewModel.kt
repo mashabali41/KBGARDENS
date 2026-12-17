@@ -243,7 +243,7 @@ class AdminPaymentSettingsViewModel @JvmOverloads constructor(
         }
 
         internal fun normalizeGatewayServerUrl(raw: String?): String {
-            return raw.orEmpty().trim().trimEnd('/')
+            return PaymentRepository.normalizeBaseUrl(raw)
         }
 
         internal fun isValidGatewayServerUrl(raw: String?): Boolean {

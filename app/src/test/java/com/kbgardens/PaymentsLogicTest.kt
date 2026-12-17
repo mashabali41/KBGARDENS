@@ -206,6 +206,10 @@ class PaymentsLogicTest {
             PaymentSettingsFormState(gatewayServerUrl = "http://10.0.2.2:8080")
         )
         assertNull(localEmulator.gatewayServerUrlError)
+        assertEquals(
+            "https://kb-gardens-safepay.onrender.com",
+            PaymentRepository.normalizeBaseUrl("https://kb-gardens-safepay.onrender.com/health/")
+        )
     }
 
     @Test

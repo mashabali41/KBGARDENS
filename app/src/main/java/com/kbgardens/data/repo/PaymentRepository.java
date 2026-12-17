@@ -202,7 +202,7 @@ public class PaymentRepository {
                 System.currentTimeMillis(),
                 adminUser.getUid()
         );
-        sanitized.setGatewayServerUrl(trimOrEmpty(settings.getGatewayServerUrl()).replaceAll("/+$", ""));
+        sanitized.setGatewayServerUrl(normalizeBaseUrl(settings.getGatewayServerUrl()));
         return paymentSettingsRef().set(sanitized);
     }
 
@@ -423,8 +423,9 @@ public class PaymentRepository {
         HttpURLConnection conn = (HttpURLConnection) new URL(targetUrl).openConnection();
         try {
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(15_000);
-            conn.setReadTimeout(20_000);
+            conn.setConnectTimeout(30_000);
+            conn.setReadTimeout(60_000);
+            conn.setInstanceFollowRedirects(true);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
             conn.setRequestProperty("Accept", "application/json");
@@ -438,15 +439,45 @@ public class PaymentRepository {
 
             int status = conn.getResponseCode();
             InputStream stream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream();
-            String responseText = readStream(stream);
-            JSONObject json = responseText.isEmpty() ? new JSONObject() : new JSONObject(responseText);
+            String responseText = readStream(stream).trim();
+            JSONObject json = tryParseJsonObject(responseText);
             if (status < 200 || status >= 300) {
-                String errMsg = json.optString("error", "Gateway server returned HTTP " + status);
-                throw new IllegalStateException(errMsg);
+                String jsonError = json != null ? json.optString("error", "").trim() : "";
+                if (!jsonError.isEmpty()) {
+                    throw new IllegalStateException(jsonError);
+                }
+                String snippet = responseText.replaceAll("\\s+", " ").trim();
+                if (snippet.length() > 100) {
+                    snippet = snippet.substring(0, 100) + "...";
+                }
+                if (status == 404) {
+                    throw new IllegalStateException(
+                            "Gateway endpoint not found (HTTP 404). Check your Safepay Gateway Server URL in Admin → Payment Account Settings (use base URL without /health)."
+                    );
+                }
+                String detail = snippet.isEmpty() ? "" : ": " + snippet;
+                throw new IllegalStateException("Gateway server returned HTTP " + status + detail);
+            }
+            if (json == null) {
+                throw new IllegalStateException(
+                        "Unexpected response from gateway server (HTTP " + status + "). Verify your Safepay Gateway Server URL."
+                );
             }
             return json;
         } finally {
             conn.disconnect();
+        }
+    }
+
+    @Nullable
+    private static JSONObject tryParseJsonObject(@NonNull String text) {
+        if (text.isEmpty() || !text.startsWith("{")) {
+            return null;
+        }
+        try {
+            return new JSONObject(text);
+        } catch (Exception ignored) {
+            return null;
         }
     }
 
@@ -464,8 +495,23 @@ public class PaymentRepository {
     }
 
     @NonNull
-    private static String normalizeBaseUrl(@Nullable String rawUrl) {
-        return rawUrl == null ? "" : rawUrl.trim().replaceAll("/+$", "");
+    public static String normalizeBaseUrl(@Nullable String rawUrl) {
+        if (rawUrl == null) return "";
+        String normalized = rawUrl.trim().replaceAll("/+$", "");
+        String[] knownSuffixes = new String[]{
+                "/health",
+                "/createPayment",
+                "/verifyPaymentStatus",
+                "/paymentGatewayWebhook",
+                "/paymentReturn"
+        };
+        for (String suffix : knownSuffixes) {
+            if (normalized.endsWith(suffix)) {
+                normalized = normalized.substring(0, normalized.length() - suffix.length()).replaceAll("/+$", "");
+                break;
+            }
+        }
+        return normalized;
     }
 
     @Nullable
