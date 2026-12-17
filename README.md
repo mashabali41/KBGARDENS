@@ -12,7 +12,7 @@ Native Android application for **KB Gardens (Khuda Bakhsh Housing Project)** nea
   - `ui/auth`, `ui/admin`, `ui/bills`, `ui/payments`, `ui/complaints`, `ui/announcements`, `ui/map`, `ui/invest`, `ui/ai`, `ui/settings`: `AndroidViewModel` / `ViewModel` state flows + pure-Kotlin unit-tested engines (`BillAnomalyDetector`, `ReceiptOcrHelper`, `ComplaintTriageHelper`, `KbAiAssistantService`, `InvestmentRecommender`).
 - **Data Layer (Java):**
   - `data/model/`: Firestore POJOs (`User`, `Plot`, `Bill`, `Payment`, `PaymentAccountSettings`, `Complaint`, `Announcement`, `Listing`, `ListingInquiry`).
-  - `data/repo/`: Firestore, Storage, Auth, and Cloud Functions repositories (`AuthRepository`, `FirestoreRepository`, `ResidentRepository`, `BillRepository`, `PaymentRepository`, `ComplaintRepository`, `AnnouncementRepository`, `SocietyMapRepository`, `ListingRepository`, `ImageCompressionHelper`).
+  - `data/repo/`: Cloud Firestore, Auth, and Cloud Functions repositories (`AuthRepository`, `FirestoreRepository`, `ResidentRepository`, `BillRepository`, `PaymentRepository`, `ComplaintRepository`, `AnnouncementRepository`, `SocietyMapRepository`, `ListingRepository`, `ImageCompressionHelper` for Firestore-sized JPEG data URIs).
 - **Notifications (`notifications/`):**
   - `KbFirebaseMessagingService` and `KbNotificationHelper` for channel setup (`kb_gardens_alerts`) and `users/{uid}.fcmToken` sync.
 - **App Check Variant Split:**
@@ -126,17 +126,17 @@ Use the standalone Safepay server ([`functions/server.js`](functions/server.js))
 2. **Deploy Security Rules, Functions, and Scheduled Jobs:**
    > **Note:** Deploying Cloud Functions (`createPayment`, `verifyPaymentStatus`, `paymentGatewayWebhook`, `paymentReturn`, FCM triggers, and `sendDueBillReminders` scheduled daily at `09:00 Asia/Karachi`) requires the Firebase **Blaze** billing plan.
    ```bash
-   firebase deploy --only firestore:rules,storage,functions
+   firebase deploy --only firestore:rules,functions
    ```
 
 ---
 
 ## Verification Checklists
 
-### Security Rules (`firestore.rules` & `storage.rules`)
+### Security Rules (`firestore.rules`)
 - Unauthenticated users cannot read/write `users`, `plots`, `bills`, `payments`, `complaints`, `announcements`, `listings`, or `listingInquiries`.
 - Residents can read/create only their own `plotId`-scoped bills (`UNPAID -> PENDING` on `status` field only), payments (`PENDING`), complaints (`OPEN`), and `NEW` listing inquiries; `active == false` blocks resident access.
-- Storage restricts resident image uploads (`<= 5 MB`, `image/*`) to `complaints/{plotId}/...` and `receipts/{plotId}/...`.
+- Receipt and complaint images are downscaled and JPEG-compressed (`<= 240 KB` raw JPEG) into `data:image/jpeg;base64,...` strings stored directly in Cloud Firestore (no Firebase Storage bucket required).
 
 ### Role Acceptance Checklist (Test on Connected Device / Emulator)
 - **Admin:** Sign in -> verify `plots` seeded -> create/edit/deactivate resident -> create single & bulk bills (confirm >40% anomaly warning on single form) -> configure payment settings -> approve & reject pending receipts -> update complaint status (`OPEN` -> `IN_PROGRESS` -> `RESOLVED`) and verify AI triage suggestion badge -> publish announcement -> mark map plot `AVAILABLE_FOR_SALE` -> create listing & respond to inquiry.

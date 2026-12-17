@@ -3,6 +3,7 @@ package com.kbgardens
 import com.kbgardens.data.model.Bill
 import com.kbgardens.data.model.Payment
 import com.kbgardens.data.model.PaymentAccountSettings
+import com.kbgardens.data.repo.ImageCompressionHelper
 import com.kbgardens.data.repo.PaymentRepository
 import com.kbgardens.ui.payments.AdminPaymentSettingsViewModel
 import com.kbgardens.ui.payments.AdminPaymentsUiState
@@ -205,5 +206,13 @@ class PaymentsLogicTest {
             PaymentSettingsFormState(gatewayServerUrl = "http://10.0.2.2:8080")
         )
         assertNull(localEmulator.gatewayServerUrlError)
+    }
+
+    @Test
+    fun imageCompressionHelper_encodesFirestoreJpegDataUri() {
+        val sampleBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x01, 0x02, 0xFF.toByte(), 0xD9.toByte())
+        val dataUri = ImageCompressionHelper.encodeJpegDataUri(sampleBytes)
+        assertTrue(dataUri.startsWith("data:image/jpeg;base64,"))
+        assertTrue(dataUri.length > "data:image/jpeg;base64,".length)
     }
 }

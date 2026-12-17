@@ -16,9 +16,6 @@ import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.functions.FirebaseFunctions;
 import com.google.firebase.functions.HttpsCallableResult;
-import com.google.firebase.storage.FirebaseStorage;
-import com.google.firebase.storage.StorageMetadata;
-import com.google.firebase.storage.StorageReference;
 import com.kbgardens.data.model.Bill;
 import com.kbgardens.data.model.Payment;
 import com.kbgardens.data.model.PaymentAccountSettings;
@@ -47,8 +44,8 @@ import java.util.concurrent.Executors;
 
 /**
  * Java repository managing society payment account settings, manual resident
- * payment submissions with receipt image uploads, live payment queues/history,
- * and atomic Admin approval/rejection transactions.
+ * payment submissions with compressed receipt images stored in Cloud Firestore,
+ * live payment queues/history, and atomic Admin approval/rejection transactions.
  */
 public class PaymentRepository {
 
@@ -124,32 +121,23 @@ public class PaymentRepository {
     @Nullable
     private FirebaseFirestore firestore;
     @Nullable
-    private FirebaseStorage storage;
-    @Nullable
     private FirebaseFunctions functions;
 
     public PaymentRepository() {
         this.firestore = null;
-        this.storage = null;
         this.functions = null;
     }
 
-    public PaymentRepository(
-            @NonNull FirebaseFirestore firestore,
-            @NonNull FirebaseStorage storage
-    ) {
+    public PaymentRepository(@NonNull FirebaseFirestore firestore) {
         this.firestore = firestore;
-        this.storage = storage;
         this.functions = null;
     }
 
     public PaymentRepository(
             @NonNull FirebaseFirestore firestore,
-            @NonNull FirebaseStorage storage,
             @NonNull FirebaseFunctions functions
     ) {
         this.firestore = firestore;
-        this.storage = storage;
         this.functions = functions;
     }
 
@@ -159,14 +147,6 @@ public class PaymentRepository {
             firestore = FirebaseFirestore.getInstance();
         }
         return firestore;
-    }
-
-    @NonNull
-    private FirebaseStorage getStorage() {
-        if (storage == null) {
-            storage = FirebaseStorage.getInstance();
-        }
-        return storage;
     }
 
     @NonNull
@@ -554,8 +534,9 @@ public class PaymentRepository {
     }
 
     /**
-     * Uploads a compressed receipt image to Firebase Storage under {@code receipts/{plotId}/{paymentId}.jpg},
-     * creates a {@code PENDING} payment document, and atomically transitions the {@code UNPAID} bill to {@code PENDING}.
+     * Compresses the receipt image to a Firestore-safe JPEG data URI,
+     * creates a {@code PENDING} payment document in Cloud Firestore, and atomically
+     * transitions the {@code UNPAID} bill to {@code PENDING}.
      */
     @NonNull
     public Task<Payment> submitManualPayment(
@@ -590,19 +571,14 @@ public class PaymentRepository {
                 .collection(FirestoreRepository.COLLECTION_PAYMENTS)
                 .document();
         String paymentId = paymentRef.getId();
-        StorageReference receiptRef = getStorage()
-                .getReference()
-                .child("receipts")
-                .child(plotId)
-                .child(paymentId + ".jpg");
 
-        return uploadReceiptImage(context.getApplicationContext(), receiptRef, receiptImageUri)
-                .continueWithTask(uploadTask -> {
-                    if (!uploadTask.isSuccessful()) {
-                        Exception ex = uploadTask.getException();
-                        return Tasks.forException(ex != null ? ex : new IllegalStateException("Failed to upload receipt image."));
+        return compressReceiptToDataUri(context.getApplicationContext(), receiptImageUri)
+                .continueWithTask(compressTask -> {
+                    if (!compressTask.isSuccessful()) {
+                        Exception ex = compressTask.getException();
+                        return Tasks.forException(ex != null ? ex : new IllegalStateException("Failed to prepare receipt image."));
                     }
-                    String receiptUrl = uploadTask.getResult();
+                    String receiptUrl = compressTask.getResult();
                     long now = System.currentTimeMillis();
                     String residentName = resident.getName() != null && !resident.getName().trim().isEmpty()
                             ? resident.getName().trim()
@@ -650,7 +626,6 @@ public class PaymentRepository {
                         return payment;
                     }).continueWithTask(txTask -> {
                         if (!txTask.isSuccessful()) {
-                            receiptRef.delete();
                             Exception ex = txTask.getException();
                             return Tasks.forException(ex != null ? ex : new IllegalStateException("Failed to submit payment."));
                         }
@@ -802,42 +777,13 @@ public class PaymentRepository {
     }
 
     @NonNull
-    private Task<String> uploadReceiptImage(
+    private Task<String> compressReceiptToDataUri(
             @NonNull Context context,
-            @NonNull StorageReference receiptRef,
             @NonNull Uri receiptImageUri
     ) {
-        return Tasks.call(imageExecutor, () -> ImageCompressionHelper.compressToJpegBytes(context.getContentResolver(), receiptImageUri))
-                .continueWithTask(compressTask -> {
-                    if (!compressTask.isSuccessful()) {
-                        Exception ex = compressTask.getException();
-                        return Tasks.forException(ex != null ? ex : new IOException("Unable to compress receipt image."));
-                    }
-                    byte[] jpegBytes = compressTask.getResult();
-                    if (jpegBytes == null || jpegBytes.length == 0) {
-                        return Tasks.forException(new IOException("Selected receipt image could not be read."));
-                    }
-
-                    StorageMetadata metadata = new StorageMetadata.Builder()
-                            .setContentType("image/jpeg")
-                            .build();
-
-                    return receiptRef.putBytes(jpegBytes, metadata)
-                            .continueWithTask(uploadTask -> {
-                                if (!uploadTask.isSuccessful()) {
-                                    Exception ex = uploadTask.getException();
-                                    return Tasks.forException(ex != null ? ex : new IllegalStateException("Receipt upload failed."));
-                                }
-                                return receiptRef.getDownloadUrl();
-                            })
-                            .continueWith(urlTask -> {
-                                if (!urlTask.isSuccessful() || urlTask.getResult() == null) {
-                                    Exception ex = urlTask.getException();
-                                    throw ex != null ? ex : new IllegalStateException("Unable to retrieve receipt URL.");
-                                }
-                                return urlTask.getResult().toString();
-                            });
-                });
+        return Tasks.call(imageExecutor, () ->
+                ImageCompressionHelper.compressToFirestoreDataUri(context.getContentResolver(), receiptImageUri)
+        );
     }
 
     private static void sortNewestFirst(@NonNull List<Payment> list) {

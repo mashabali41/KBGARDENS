@@ -512,7 +512,7 @@ fun PayBillScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Receipt attached (compressed on upload)",
+                                text = "Receipt attached (compressed for Cloud Firestore)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

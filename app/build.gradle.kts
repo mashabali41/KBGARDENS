@@ -68,12 +68,11 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
 
-    // Firebase BoM (Auth, Firestore, Functions, Storage, Messaging, AI Logic, App Check)
+    // Firebase BoM (Auth, Firestore, Functions, Messaging, AI Logic, App Check)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.functions)
-    implementation(libs.firebase.storage)
     implementation(libs.firebase.messaging)
     implementation(libs.firebase.ai)
     implementation(libs.firebase.appcheck.playintegrity)

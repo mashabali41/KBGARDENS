@@ -14,9 +14,6 @@ import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.ListenerRegistration;
 import com.google.firebase.firestore.Query;
-import com.google.firebase.storage.FirebaseStorage;
-import com.google.firebase.storage.StorageMetadata;
-import com.google.firebase.storage.StorageReference;
 import com.kbgardens.data.model.Complaint;
 import com.kbgardens.data.model.Plot;
 import com.kbgardens.data.model.User;
@@ -31,8 +28,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Java repository managing resident complaints, compressed image uploads to
- * Firebase Storage, live Firestore listeners, and admin status history updates.
+ * Java repository managing resident complaints, compressed photo attachments stored in
+ * Cloud Firestore, live Firestore listeners, and admin status history updates.
  */
 public class ComplaintRepository {
 
@@ -46,20 +43,13 @@ public class ComplaintRepository {
 
     @Nullable
     private FirebaseFirestore firestore;
-    @Nullable
-    private FirebaseStorage storage;
 
     public ComplaintRepository() {
         this.firestore = null;
-        this.storage = null;
     }
 
-    public ComplaintRepository(
-            @NonNull FirebaseFirestore firestore,
-            @NonNull FirebaseStorage storage
-    ) {
+    public ComplaintRepository(@NonNull FirebaseFirestore firestore) {
         this.firestore = firestore;
-        this.storage = storage;
     }
 
     @NonNull
@@ -68,14 +58,6 @@ public class ComplaintRepository {
             firestore = FirebaseFirestore.getInstance();
         }
         return firestore;
-    }
-
-    @NonNull
-    private FirebaseStorage getStorage() {
-        if (storage == null) {
-            storage = FirebaseStorage.getInstance();
-        }
-        return storage;
     }
 
     /**
@@ -192,7 +174,7 @@ public class ComplaintRepository {
 
         Task<String> photoUploadTask;
         if (photoUri != null) {
-            photoUploadTask = compressAndUploadPhoto(context.getApplicationContext(), plotId, complaintId, photoUri);
+            photoUploadTask = compressPhotoToDataUri(context.getApplicationContext(), photoUri);
         } else {
             photoUploadTask = Tasks.forResult(null);
         }
@@ -293,49 +275,13 @@ public class ComplaintRepository {
     }
 
     @NonNull
-    private Task<String> compressAndUploadPhoto(
+    private Task<String> compressPhotoToDataUri(
             @NonNull Context context,
-            @NonNull String plotId,
-            @NonNull String complaintId,
             @NonNull Uri photoUri
     ) {
-        return Tasks.call(imageExecutor, () -> ImageCompressionHelper.compressToJpegBytes(context.getContentResolver(), photoUri))
-                .continueWithTask(compressTask -> {
-                    if (!compressTask.isSuccessful()) {
-                        Exception ex = compressTask.getException();
-                        return Tasks.forException(ex != null ? ex : new IOException("Unable to compress photo."));
-                    }
-                    byte[] jpegBytes = compressTask.getResult();
-                    if (jpegBytes == null || jpegBytes.length == 0) {
-                        return Tasks.forException(new IOException("Selected photo could not be read."));
-                    }
-
-                    StorageReference photoRef = getStorage()
-                            .getReference()
-                            .child("complaints")
-                            .child(plotId)
-                            .child(complaintId + ".jpg");
-
-                    StorageMetadata metadata = new StorageMetadata.Builder()
-                            .setContentType("image/jpeg")
-                            .build();
-
-                    return photoRef.putBytes(jpegBytes, metadata)
-                            .continueWithTask(uploadTask -> {
-                                if (!uploadTask.isSuccessful()) {
-                                    Exception ex = uploadTask.getException();
-                                    return Tasks.forException(ex != null ? ex : new IllegalStateException("Photo upload failed."));
-                                }
-                                return photoRef.getDownloadUrl();
-                            })
-                            .continueWith(urlTask -> {
-                                if (!urlTask.isSuccessful() || urlTask.getResult() == null) {
-                                    Exception ex = urlTask.getException();
-                                    throw ex != null ? ex : new IllegalStateException("Unable to retrieve photo URL.");
-                                }
-                                return urlTask.getResult().toString();
-                            });
-                });
+        return Tasks.call(imageExecutor, () ->
+                ImageCompressionHelper.compressToFirestoreDataUri(context.getContentResolver(), photoUri)
+        );
     }
 
     private static void sortNewestFirst(@NonNull List<Complaint> list) {
