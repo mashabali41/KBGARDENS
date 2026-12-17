@@ -8,6 +8,8 @@ import androidx.annotation.Nullable;
 
 import com.google.android.gms.tasks.Task;
 import com.google.android.gms.tasks.Tasks;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentReference;
 import com.google.firebase.firestore.DocumentSnapshot;
 import com.google.firebase.firestore.FirebaseFirestore;
@@ -22,7 +24,16 @@ import com.kbgardens.data.model.Payment;
 import com.kbgardens.data.model.PaymentAccountSettings;
 import com.kbgardens.data.model.User;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -211,6 +222,7 @@ public class PaymentRepository {
                 System.currentTimeMillis(),
                 adminUser.getUid()
         );
+        sanitized.setGatewayServerUrl(trimOrEmpty(settings.getGatewayServerUrl()).replaceAll("/+$", ""));
         return paymentSettingsRef().set(sanitized);
     }
 
@@ -246,6 +258,42 @@ public class PaymentRepository {
      */
     @NonNull
     public Task<GatewayCheckoutSession> createGatewayPayment(@NonNull String billId) {
+        return createGatewayPayment(billId, null);
+    }
+
+    /**
+     * Initiates a Safepay checkout session either via the configured standalone Spark-compatible
+     * gateway server URL (when set) or via the {@code createPayment} Firebase Cloud Function.
+     */
+    @NonNull
+    public Task<GatewayCheckoutSession> createGatewayPayment(
+            @NonNull String billId,
+            @Nullable String gatewayServerUrl
+    ) {
+        String normalizedBase = normalizeBaseUrl(gatewayServerUrl);
+        if (!normalizedBase.isEmpty()) {
+            JSONObject body = new JSONObject();
+            try {
+                body.put("billId", billId);
+            } catch (Exception e) {
+                return Tasks.forException(e);
+            }
+            return postAuthenticatedGatewayJson(normalizedBase, "/createPayment", body)
+                    .continueWith(task -> {
+                        if (!task.isSuccessful()) {
+                            Exception ex = task.getException();
+                            throw ex != null ? ex : new IllegalStateException("Unable to start online payment.");
+                        }
+                        JSONObject json = task.getResult();
+                        return parseCheckoutSession(
+                                json.optString("paymentId", ""),
+                                json.optString("checkoutUrl", ""),
+                                optNullableString(json, "gatewayProvider"),
+                                optNullableString(json, "referenceNumber")
+                        );
+                    });
+        }
+
         Map<String, Object> payload = new HashMap<>();
         payload.put("billId", billId);
 
@@ -268,19 +316,48 @@ public class PaymentRepository {
                     String provider = map.get("gatewayProvider") != null ? String.valueOf(map.get("gatewayProvider")) : null;
                     String reference = map.get("referenceNumber") != null ? String.valueOf(map.get("referenceNumber")) : null;
 
-                    if (paymentId.isEmpty() || checkoutUrl.isEmpty()) {
-                        throw new IllegalStateException("Payment gateway did not return a checkout URL.");
-                    }
-                    return new GatewayCheckoutSession(paymentId, checkoutUrl, provider, reference);
+                    return parseCheckoutSession(paymentId, checkoutUrl, provider, reference);
                 });
     }
 
-    /**
-     * Invokes the {@code verifyPaymentStatus} Cloud Function to reconcile an active
-     * gateway payment directly with the gateway API (e.g. Safepay) if webhook delivery is delayed.
-     */
     @NonNull
     public Task<GatewayPaymentStatusResult> verifyGatewayPaymentStatus(@NonNull String paymentId) {
+        return verifyGatewayPaymentStatus(paymentId, null);
+    }
+
+    /**
+     * Reconciles an active gateway payment directly with Safepay either via the standalone
+     * gateway server URL (when set) or via the {@code verifyPaymentStatus} Cloud Function.
+     */
+    @NonNull
+    public Task<GatewayPaymentStatusResult> verifyGatewayPaymentStatus(
+            @NonNull String paymentId,
+            @Nullable String gatewayServerUrl
+    ) {
+        String normalizedBase = normalizeBaseUrl(gatewayServerUrl);
+        if (!normalizedBase.isEmpty()) {
+            JSONObject body = new JSONObject();
+            try {
+                body.put("paymentId", paymentId);
+            } catch (Exception e) {
+                return Tasks.forException(e);
+            }
+            return postAuthenticatedGatewayJson(normalizedBase, "/verifyPaymentStatus", body)
+                    .continueWith(task -> {
+                        if (!task.isSuccessful()) {
+                            Exception ex = task.getException();
+                            throw ex != null ? ex : new IllegalStateException("Unable to verify payment status.");
+                        }
+                        JSONObject json = task.getResult();
+                        return new GatewayPaymentStatusResult(
+                                json.optString("paymentId", paymentId).trim(),
+                                json.optString("status", Payment.STATUS_PENDING).trim(),
+                                optNullableString(json, "receiptNumber"),
+                                optNullableString(json, "gatewayTransactionId")
+                        );
+                    });
+        }
+
         Map<String, Object> payload = new HashMap<>();
         payload.put("paymentId", paymentId);
 
@@ -312,6 +389,110 @@ public class PaymentRepository {
                             : null;
                     return new GatewayPaymentStatusResult(resolvedId, status, receiptNo, gwTxId);
                 });
+    }
+
+    @NonNull
+    private static GatewayCheckoutSession parseCheckoutSession(
+            @NonNull String paymentId,
+            @NonNull String checkoutUrl,
+            @Nullable String provider,
+            @Nullable String reference
+    ) {
+        String cleanPaymentId = paymentId.trim();
+        String cleanCheckoutUrl = checkoutUrl.trim();
+        if (cleanPaymentId.isEmpty() || cleanCheckoutUrl.isEmpty()) {
+            throw new IllegalStateException("Payment gateway did not return a checkout URL.");
+        }
+        return new GatewayCheckoutSession(cleanPaymentId, cleanCheckoutUrl, provider, reference);
+    }
+
+    @NonNull
+    private Task<JSONObject> postAuthenticatedGatewayJson(
+            @NonNull String baseUrl,
+            @NonNull String endpointPath,
+            @NonNull JSONObject payload
+    ) {
+        FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
+        if (currentUser == null) {
+            return Tasks.forException(new IllegalStateException("Sign in to pay a bill online."));
+        }
+
+        return currentUser.getIdToken(false).continueWithTask(tokenTask -> {
+            if (!tokenTask.isSuccessful() || tokenTask.getResult() == null) {
+                Exception ex = tokenTask.getException();
+                return Tasks.forException(ex != null ? ex : new IllegalStateException("Authentication token unavailable."));
+            }
+            String idToken = tokenTask.getResult().getToken();
+            if (idToken == null || idToken.trim().isEmpty()) {
+                return Tasks.forException(new IllegalStateException("Authentication token is empty."));
+            }
+            return Tasks.call(imageExecutor, () -> executeAuthenticatedPost(
+                    baseUrl + endpointPath,
+                    idToken,
+                    payload.toString()
+            ));
+        });
+    }
+
+    @NonNull
+    private static JSONObject executeAuthenticatedPost(
+            @NonNull String targetUrl,
+            @NonNull String idToken,
+            @NonNull String bodyJson
+    ) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(targetUrl).openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(15_000);
+            conn.setReadTimeout(20_000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setRequestProperty("Authorization", "Bearer " + idToken);
+
+            byte[] outBytes = bodyJson.getBytes(StandardCharsets.UTF_8);
+            conn.setFixedLengthStreamingMode(outBytes.length);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(outBytes);
+            }
+
+            int status = conn.getResponseCode();
+            InputStream stream = status >= 200 && status < 300 ? conn.getInputStream() : conn.getErrorStream();
+            String responseText = readStream(stream);
+            JSONObject json = responseText.isEmpty() ? new JSONObject() : new JSONObject(responseText);
+            if (status < 200 || status >= 300) {
+                String errMsg = json.optString("error", "Gateway server returned HTTP " + status);
+                throw new IllegalStateException(errMsg);
+            }
+            return json;
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    @NonNull
+    private static String readStream(@Nullable InputStream stream) throws IOException {
+        if (stream == null) return "";
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line);
+            }
+        }
+        return sb.toString();
+    }
+
+    @NonNull
+    private static String normalizeBaseUrl(@Nullable String rawUrl) {
+        return rawUrl == null ? "" : rawUrl.trim().replaceAll("/+$", "");
+    }
+
+    @Nullable
+    private static String optNullableString(@NonNull JSONObject json, @NonNull String key) {
+        if (json.isNull(key)) return null;
+        String val = json.optString(key, "").trim();
+        return val.isEmpty() ? null : val;
     }
 
     /**

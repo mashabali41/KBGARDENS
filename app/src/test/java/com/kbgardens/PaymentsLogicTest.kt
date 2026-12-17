@@ -180,4 +180,30 @@ class PaymentsLogicTest {
         assertEquals(0, summary.pendingCount)
         assertEquals(1, summary.rejectedCount)
     }
+
+    @Test
+    fun gatewayServerUrlValidation_acceptsHttpsOrBlankAndRejectsInsecureHttp() {
+        val validHttps = AdminPaymentSettingsViewModel.validateForm(
+            PaymentSettingsFormState(gatewayServerUrl = "https://kb-gardens-pay.onrender.com/")
+        )
+        assertNull(validHttps.gatewayServerUrlError)
+        assertNull(validHttps.generalError)
+        assertEquals(
+            "https://kb-gardens-pay.onrender.com",
+            AdminPaymentSettingsViewModel.toModel(validHttps).gatewayServerUrl
+        )
+
+        val invalidHttp = AdminPaymentSettingsViewModel.validateForm(
+            PaymentSettingsFormState(
+                raastId = "03001234567",
+                gatewayServerUrl = "http://example.com/pay"
+            )
+        )
+        assertNotNull(invalidHttp.gatewayServerUrlError)
+
+        val localEmulator = AdminPaymentSettingsViewModel.validateForm(
+            PaymentSettingsFormState(gatewayServerUrl = "http://10.0.2.2:8080")
+        )
+        assertNull(localEmulator.gatewayServerUrlError)
+    }
 }

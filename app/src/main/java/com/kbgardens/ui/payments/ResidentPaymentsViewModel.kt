@@ -235,7 +235,8 @@ class ResidentPaymentsViewModel @JvmOverloads constructor(
                 )
             }
             try {
-                val session = paymentRepository.createGatewayPayment(billId).await()
+                val gatewayServerUrl = _uiState.value.paymentSettings.gatewayServerUrl
+                val session = paymentRepository.createGatewayPayment(billId, gatewayServerUrl).await()
                 _uiState.update {
                     it.copy(
                         isCreatingGatewaySession = false,
@@ -315,7 +316,8 @@ class ResidentPaymentsViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(isCheckingGatewayStatus = true) }
             try {
-                val result = paymentRepository.verifyGatewayPaymentStatus(paymentId).await()
+                val gatewayServerUrl = _uiState.value.paymentSettings.gatewayServerUrl
+                val result = paymentRepository.verifyGatewayPaymentStatus(paymentId, gatewayServerUrl).await()
                 _uiState.update { it.copy(isCheckingGatewayStatus = false) }
                 if (result.status == Payment.STATUS_PENDING) {
                     _snackbarEvents.trySend(

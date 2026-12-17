@@ -34,9 +34,11 @@ data class PaymentSettingsFormState(
     val walletAccountTitle: String = "",
     val walletNumber: String = "",
     val paymentInstructions: String = "",
+    val gatewayServerUrl: String = "",
     val bankError: String? = null,
     val raastError: String? = null,
     val walletError: String? = null,
+    val gatewayServerUrlError: String? = null,
     val generalError: String? = null
 )
 
@@ -150,6 +152,10 @@ class AdminPaymentSettingsViewModel @JvmOverloads constructor(
         copy(paymentInstructions = value)
     }
 
+    fun onGatewayServerUrlChanged(value: String) = updateForm {
+        copy(gatewayServerUrl = value, gatewayServerUrlError = null, generalError = null)
+    }
+
     private fun updateForm(transform: PaymentSettingsFormState.() -> PaymentSettingsFormState) {
         hasUserEdited = true
         _uiState.update { it.copy(form = it.form.transform()) }
@@ -165,6 +171,7 @@ class AdminPaymentSettingsViewModel @JvmOverloads constructor(
         if (validated.bankError != null ||
             validated.raastError != null ||
             validated.walletError != null ||
+            validated.gatewayServerUrlError != null ||
             validated.generalError != null
         ) {
             _uiState.update { it.copy(form = validated) }
@@ -211,7 +218,8 @@ class AdminPaymentSettingsViewModel @JvmOverloads constructor(
                 walletProvider = settings.walletProvider.orEmpty(),
                 walletAccountTitle = settings.walletAccountTitle.orEmpty(),
                 walletNumber = settings.walletNumber.orEmpty(),
-                paymentInstructions = settings.paymentInstructions.orEmpty()
+                paymentInstructions = settings.paymentInstructions.orEmpty(),
+                gatewayServerUrl = settings.gatewayServerUrl.orEmpty()
             )
         }
 
@@ -229,7 +237,25 @@ class AdminPaymentSettingsViewModel @JvmOverloads constructor(
                 form.paymentInstructions.trim(),
                 0L,
                 null
-            )
+            ).apply {
+                gatewayServerUrl = normalizeGatewayServerUrl(form.gatewayServerUrl)
+            }
+        }
+
+        internal fun normalizeGatewayServerUrl(raw: String?): String {
+            return raw.orEmpty().trim().trimEnd('/')
+        }
+
+        internal fun isValidGatewayServerUrl(raw: String?): Boolean {
+            val trimmed = normalizeGatewayServerUrl(raw)
+            if (trimmed.isEmpty()) return true
+            val lower = trimmed.lowercase()
+            if (lower.startsWith("https://")) {
+                return lower.length > "https://".length
+            }
+            return lower.startsWith("http://localhost") ||
+                lower.startsWith("http://127.0.0.1") ||
+                lower.startsWith("http://10.0.2.2")
         }
 
         internal fun validateForm(form: PaymentSettingsFormState): PaymentSettingsFormState {
@@ -263,10 +289,19 @@ class AdminPaymentSettingsViewModel @JvmOverloads constructor(
                 null
             }
 
-            val generalError = if (!bankComplete && !raastComplete && !walletComplete &&
-                bankError == null && raastError == null && walletError == null
+            val gatewayServerUrlError = if (!isValidGatewayServerUrl(form.gatewayServerUrl)) {
+                "Enter a valid HTTPS server URL (e.g. https://kb-gardens-pay.onrender.com)."
+            } else {
+                null
+            }
+
+            val hasGatewayUrl = normalizeGatewayServerUrl(form.gatewayServerUrl).isNotEmpty() &&
+                gatewayServerUrlError == null
+
+            val generalError = if (!bankComplete && !raastComplete && !walletComplete && !hasGatewayUrl &&
+                bankError == null && raastError == null && walletError == null && gatewayServerUrlError == null
             ) {
-                "Configure at least one payment method (Bank, Raast, or Mobile Wallet)."
+                "Configure at least one payment method (Bank, Raast, Mobile Wallet, or Online Gateway URL)."
             } else {
                 null
             }
@@ -275,6 +310,7 @@ class AdminPaymentSettingsViewModel @JvmOverloads constructor(
                 bankError = bankError,
                 raastError = raastError,
                 walletError = walletError,
+                gatewayServerUrlError = gatewayServerUrlError,
                 generalError = generalError
             )
         }

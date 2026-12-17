@@ -91,8 +91,20 @@ Native Android application for **KB Gardens (Khuda Bakhsh Housing Project)** nea
 
 ---
 
-## Firebase & Cloud Functions Deployment
+## Payment Gateway Deployment (Free Spark Plan or Blaze)
 
+### Option A — Free Firebase Spark Plan (No Blaze Upgrade Required)
+Use the standalone Safepay server ([`functions/server.js`](functions/server.js)) with Firebase Auth + Firestore on the **free Spark plan** and host it on any free Node.js platform (Render, Railway, Koyeb, Fly.io) or locally via `cloudflared`/`ngrok`:
+1. Generate a **Firebase Service Account JSON** in **Firebase Console → Project Settings → Service Accounts → Generate new private key**.
+2. Set environment variables on your Node host (see [`functions/.env.example`](functions/.env.example)):
+   - `PAYMENT_GATEWAY_PROVIDER=SAFEPAY`
+   - `PAYMENT_GATEWAY_ENV=sandbox` (switch to `production` when live)
+   - `PAYMENT_GATEWAY_API_KEY`, `PAYMENT_GATEWAY_SECRET_KEY`, `PAYMENT_GATEWAY_WEBHOOK_SECRET` (from Safepay Dashboard)
+   - `FIREBASE_SERVICE_ACCOUNT_JSON` (raw or base64-encoded service account JSON)
+   - `PUBLIC_BASE_URL` (your deployed HTTPS URL, e.g. `https://kb-gardens-pay.onrender.com`)
+3. Start the server (`cd functions && npm install && npm start`), register `<PUBLIC_BASE_URL>/paymentGatewayWebhook` in your Safepay Dashboard, and paste `<PUBLIC_BASE_URL>` into **Admin → Payment Account Settings → Safepay Gateway Server URL**.
+
+### Option B — Firebase Cloud Functions (Blaze Plan)
 1. **Install & Configure Safepay Gateway Secrets:**
    The online payment gateway (`functions/gateway/SafepayGateway.js`, defaulting to `PAYMENT_GATEWAY_PROVIDER=SAFEPAY` and `PAYMENT_GATEWAY_ENV=sandbox`) reads credentials from Firebase Secret Manager (`HmacHostedGateway` remains available if `PAYMENT_GATEWAY_PROVIDER=HOSTED_GATEWAY`):
    ```bash

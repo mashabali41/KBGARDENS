@@ -326,6 +326,41 @@ fun AdminPaymentSettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Online Safepay Gateway (Spark / External Server)",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Optional: If using the free Firebase Spark plan without Cloud Functions, paste the HTTPS URL of your hosted Safepay server (e.g. Render/Railway). Leave blank to use Firebase Cloud Functions.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = form.gatewayServerUrl,
+                        onValueChange = settingsViewModel::onGatewayServerUrlChanged,
+                        label = { Text("Safepay Gateway Server URL (Optional)") },
+                        placeholder = { Text("https://kb-gardens-pay.onrender.com") },
+                        isError = form.gatewayServerUrlError != null,
+                        supportingText = form.gatewayServerUrlError?.let { { Text(it) } },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        enabled = !uiState.isSaving,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
             Button(
                 onClick = { settingsViewModel.saveSettings(currentUser) },
                 enabled = !uiState.isSaving,

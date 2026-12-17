@@ -1,10 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
+const { Readable } = require("node:stream");
 
 const { SafepayGateway } = require("../gateway/SafepayGateway");
 const { HmacHostedGateway } = require("../gateway/HmacHostedGateway");
 const { createPaymentGateway } = require("../gateway");
+const { createServer } = require("../server");
 
 test("SafepayGateway creates v3 checkout session with paisa amount and return/cancel URLs", async () => {
   const requests = [];
@@ -238,4 +240,194 @@ test("createPaymentGateway factory selects Safepay or HmacHostedGateway", () => 
 
   const hosted = createPaymentGateway({ provider: "HOSTED_GATEWAY" });
   assert.ok(hosted instanceof HmacHostedGateway);
+});
+
+test("Standalone Spark server handles /health, /paymentReturn, /createPayment, and /paymentGatewayWebhook", async () => {
+  const store = {
+    users: new Map([
+      ["uid_res", { uid: "uid_res", name: "Ali", email: "ali@kb.pk", role: "resident", active: true, plotId: "St#1_P1" }],
+    ]),
+    bills: new Map([
+      ["bill_100", { plotId: "St#1_P1", plotNumber: "1", street: "St#1", utilityType: "WATER", billingMonth: "2026-12", amountPkr: 2500, status: "UNPAID" }],
+    ]),
+    payments: new Map(),
+  };
+
+  let nextId = 1;
+  function makeDocRef(colName, id) {
+    return {
+      id,
+      async get() {
+        const data = store[colName].get(id);
+        return { exists: Boolean(data), data: () => data };
+      },
+    };
+  }
+  const mockDb = {
+    collection(colName) {
+      return {
+        doc(id) {
+          const resolvedId = id || `pay_gen_${nextId++}`;
+          return makeDocRef(colName, resolvedId);
+        },
+        where(field, _op, value) {
+          return {
+            limit() {
+              return {
+                async get() {
+                  const docs = [];
+                  for (const [docId, docData] of store[colName].entries()) {
+                    if (docData[field] === value) {
+                      docs.push({ ref: makeDocRef(colName, docId) });
+                      break;
+                    }
+                  }
+                  return { empty: docs.length === 0, docs };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+    async runTransaction(fn) {
+      const tx = {
+        async get(ref) {
+          return ref.get();
+        },
+        set(ref, data) {
+          const col = ref.id.startsWith("pay_") ? "payments" : "bills";
+          store[col].set(ref.id, data);
+        },
+        update(ref, patch) {
+          const col = ref.id.startsWith("pay_") ? "payments" : "bills";
+          const current = store[col].get(ref.id) || {};
+          store[col].set(ref.id, { ...current, ...patch });
+        },
+      };
+      return fn(tx);
+    },
+  };
+  const mockAuth = {
+    async verifyIdToken(token) {
+      if (token !== "valid-firebase-token") throw new Error("bad token");
+      return { uid: "uid_res" };
+    },
+  };
+
+  const webhookSecret = "spark_webhook_secret_123456";
+  const gateway = new SafepayGateway({
+    environment: "sandbox",
+    apiKey: "sec_test",
+    secretKey: "secret_test",
+    webhookSecret,
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ data: { tracker: { token: "track_spark_1" } } }),
+    }),
+  });
+
+  const server = createServer({
+    db: mockDb,
+    auth: mockAuth,
+    gateway,
+    publicBaseUrl: "https://pay.kbgardens.test",
+  });
+
+  function invokeServer(method, urlPath, { headers = {}, body = null } = {}) {
+    return new Promise((resolve, reject) => {
+      const buf = body == null ? Buffer.alloc(0) : (Buffer.isBuffer(body) ? body : Buffer.from(body, "utf8"));
+      const req = Readable.from(buf.length > 0 ? [buf] : []);
+      req.method = method;
+      req.url = urlPath;
+      req.headers = { host: "pay.kbgardens.test", ...headers };
+
+      const resHeaders = {};
+      const chunks = [];
+      let statusCode = 200;
+      const res = {
+        setHeader(k, v) {
+          resHeaders[String(k).toLowerCase()] = v;
+        },
+        writeHead(code, hdrs = {}) {
+          statusCode = code;
+          for (const [k, v] of Object.entries(hdrs)) {
+            resHeaders[String(k).toLowerCase()] = v;
+          }
+        },
+        end(chunk) {
+          if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), "utf8"));
+          const text = Buffer.concat(chunks).toString("utf8");
+          resolve({
+            status: statusCode,
+            headers: resHeaders,
+            text: async () => text,
+            json: async () => JSON.parse(text),
+          });
+        },
+      };
+      req.on("error", reject);
+      server.emit("request", req, res);
+    });
+  }
+
+  const healthRes = await invokeServer("GET", "/health");
+  assert.equal(healthRes.status, 200);
+  const healthJson = await healthRes.json();
+  assert.equal(healthJson.ok, true);
+  assert.equal(healthJson.provider, "SAFEPAY_SANDBOX");
+
+  const unauthRes = await invokeServer("POST", "/createPayment", {
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ billId: "bill_100" }),
+  });
+  assert.equal(unauthRes.status, 401);
+
+  const createRes = await invokeServer("POST", "/createPayment", {
+    headers: {
+      "content-type": "application/json",
+      authorization: "Bearer valid-firebase-token",
+    },
+    body: JSON.stringify({ billId: "bill_100" }),
+  });
+  assert.equal(createRes.status, 200);
+  const createJson = await createRes.json();
+  assert.equal(createJson.paymentId, "pay_gen_1");
+  assert.ok(createJson.checkoutUrl.includes("beacon=track_spark_1"));
+
+  const webhookPayload = {
+    specversion: "1.0",
+    id: "evt_spark_1",
+    type: "payment.completed",
+    subject: {
+      payment: {
+        id: "sp_tx_900",
+        tracker: "track_spark_1",
+        state: "TRACKER_ENDED",
+        amount: 250000,
+        metadata: { order_id: "pay_gen_1" },
+      },
+    },
+  };
+  const rawWebhook = Buffer.from(JSON.stringify(webhookPayload), "utf8");
+  const sig = crypto.createHmac("sha256", Buffer.from(webhookSecret, "utf8")).update(rawWebhook).digest("hex");
+
+  const whRes = await invokeServer("POST", "/paymentGatewayWebhook", {
+    headers: {
+      "content-type": "application/json",
+      "x-sfpy-signature": sig,
+    },
+    body: rawWebhook,
+  });
+  assert.equal(whRes.status, 200);
+  const whJson = await whRes.json();
+  assert.equal(whJson.status, "PAID");
+  assert.equal(store.bills.get("bill_100").status, "PAID");
+  assert.equal(store.payments.get("pay_gen_1").status, "PAID");
+
+  const returnRes = await invokeServer("GET", "/paymentReturn?order_id=pay_gen_1");
+  assert.equal(returnRes.status, 200);
+  const returnHtml = await returnRes.text();
+  assert.ok(returnHtml.includes("Payment Submitted"));
 });

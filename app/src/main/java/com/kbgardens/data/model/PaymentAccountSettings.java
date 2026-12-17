@@ -16,6 +16,7 @@ public class PaymentAccountSettings {
     private String walletAccountTitle;
     private String walletNumber;
     private String paymentInstructions;
+    private String gatewayServerUrl;
     private long updatedAt;
     private String updatedBy;
 
@@ -129,6 +130,14 @@ public class PaymentAccountSettings {
 
     public void setPaymentInstructions(String paymentInstructions) {
         this.paymentInstructions = paymentInstructions;
+    }
+
+    public String getGatewayServerUrl() {
+        return gatewayServerUrl;
+    }
+
+    public void setGatewayServerUrl(String gatewayServerUrl) {
+        this.gatewayServerUrl = gatewayServerUrl;
     }
 
     public long getUpdatedAt() {
