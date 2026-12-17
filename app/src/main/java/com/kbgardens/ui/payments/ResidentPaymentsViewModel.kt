@@ -47,6 +47,7 @@ data class ResidentPaymentsUiState(
     val isRefreshing: Boolean = false,
     val isSubmitting: Boolean = false,
     val isCreatingGatewaySession: Boolean = false,
+    val isCheckingGatewayStatus: Boolean = false,
     val isExportingPdf: Boolean = false,
     val currentUser: User? = null,
     val paymentSettings: PaymentAccountSettings = PaymentAccountSettings(),
@@ -297,8 +298,36 @@ class ResidentPaymentsViewModel @JvmOverloads constructor(
         _uiState.update {
             it.copy(
                 activeGatewayPaymentId = null,
-                activeGatewayPayment = null
+                activeGatewayPayment = null,
+                isCheckingGatewayStatus = false
             )
+        }
+    }
+
+    /**
+     * Reconciles the currently active gateway payment directly with the gateway API
+     * via the {@code verifyPaymentStatus} Cloud Function.
+     */
+    fun verifyActiveGatewayStatus() {
+        val paymentId = _uiState.value.activeGatewayPaymentId ?: return
+        if (_uiState.value.isCheckingGatewayStatus) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingGatewayStatus = true) }
+            try {
+                val result = paymentRepository.verifyGatewayPaymentStatus(paymentId).await()
+                _uiState.update { it.copy(isCheckingGatewayStatus = false) }
+                if (result.status == Payment.STATUS_PENDING) {
+                    _snackbarEvents.trySend(
+                        PaymentSnackbarEvent("Still awaiting confirmation from payment gateway.")
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isCheckingGatewayStatus = false) }
+                _snackbarEvents.trySend(PaymentSnackbarEvent(mapError(e), isError = true))
+            }
         }
     }
 
