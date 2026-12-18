@@ -1,5 +1,6 @@
 package com.kbgardens
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -8,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kbgardens.notifications.KbNotificationHelper
@@ -17,13 +19,17 @@ import com.kbgardens.ui.settings.ProvideKbLocalizationAndTheme
 
 /**
  * Single Activity hosting the Jetpack Compose UI, Navigation graph,
- * persistent Urdu/English RTL preferences, and Light/Dark theme support.
+ * notification deep-link handling, persistent Urdu/English RTL preferences,
+ * and Light/Dark theme support.
  */
 class MainActivity : ComponentActivity() {
+
+    private val pendingNotificationIntent = mutableStateOf<Intent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         KbNotificationHelper.ensureNotificationChannel(this)
+        pendingNotificationIntent.value = intent
         enableEdgeToEdge()
 
         setContent {
@@ -56,8 +62,21 @@ class MainActivity : ComponentActivity() {
             }
 
             ProvideKbLocalizationAndTheme(preferences = preferences) {
-                KbNavGraph(appPreferencesViewModel = appPreferencesViewModel)
+                KbNavGraph(
+                    appPreferencesViewModel = appPreferencesViewModel,
+                    pendingNotificationIntent = pendingNotificationIntent.value,
+                    onConsumeNotificationIntent = {
+                        KbNotificationHelper.clearDeepLinkExtras(pendingNotificationIntent.value)
+                        pendingNotificationIntent.value = null
+                    }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingNotificationIntent.value = intent
     }
 }

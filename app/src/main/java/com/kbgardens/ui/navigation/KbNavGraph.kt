@@ -1,6 +1,7 @@
 package com.kbgardens.ui.navigation
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -44,6 +45,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kbgardens.R
 import com.kbgardens.data.model.User
+import com.kbgardens.notifications.KbNotificationHelper
+import com.kbgardens.notifications.KbNotificationTargetType
+import com.kbgardens.notifications.NotificationsViewModel
 import com.kbgardens.ui.ai.AiAssistantViewModel
 import com.kbgardens.ui.announcements.AnnouncementsViewModel
 import com.kbgardens.ui.auth.AppDestinationState
@@ -64,6 +68,7 @@ import com.kbgardens.ui.screens.BillDetailScreen
 import com.kbgardens.ui.screens.InvestScreen
 import com.kbgardens.ui.screens.LoginScreen
 import com.kbgardens.ui.screens.MissingProfileErrorScreen
+import com.kbgardens.ui.screens.NotificationsScreen
 import com.kbgardens.ui.screens.PayBillScreen
 import com.kbgardens.ui.screens.ResidentBillsScreen
 import com.kbgardens.ui.screens.ResidentComplaintsScreen
@@ -98,6 +103,7 @@ object KbRoutes {
     const val ADMIN_PAYMENT_SETTINGS = "admin_payment_settings"
     const val ADMIN_COMPLAINTS = "admin_complaints"
     const val ADMIN_ANNOUNCEMENTS = "admin_announcements"
+    const val NOTIFICATIONS = "notifications"
 
     fun residentBillDetail(billId: String): String = "resident_bill_detail/$billId"
 
@@ -128,7 +134,10 @@ fun KbNavGraph(
     residentPaymentsViewModel: ResidentPaymentsViewModel = viewModel(),
     residentComplaintsViewModel: ResidentComplaintsViewModel = viewModel(),
     announcementsViewModel: AnnouncementsViewModel = viewModel(),
-    aiAssistantViewModel: AiAssistantViewModel = viewModel()
+    aiAssistantViewModel: AiAssistantViewModel = viewModel(),
+    notificationsViewModel: NotificationsViewModel = viewModel(),
+    pendingNotificationIntent: Intent? = null,
+    onConsumeNotificationIntent: () -> Unit = {}
 ) {
     val uiState by authViewModel.uiState.collectAsStateWithLifecycle()
     val preferences by appPreferencesViewModel.state.collectAsStateWithLifecycle()
@@ -136,17 +145,21 @@ fun KbNavGraph(
     val residentPaymentsState by residentPaymentsViewModel.uiState.collectAsStateWithLifecycle()
     val residentComplaintsState by residentComplaintsViewModel.uiState.collectAsStateWithLifecycle()
     val announcementsState by announcementsViewModel.uiState.collectAsStateWithLifecycle()
+    val notificationsState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { }
+    ) {
+        notificationsViewModel.refreshPermissionState()
+    }
 
     val authenticatedUser = (uiState.destinationState as? AppDestinationState.Authenticated)?.user
     val isAdmin = authenticatedUser?.role == User.ROLE_ADMIN
     val authenticatedResident = authenticatedUser?.takeIf { it.role == User.ROLE_RESIDENT }
 
-    LaunchedEffect(authenticatedUser?.uid) {
+    LaunchedEffect(authenticatedUser?.uid, authenticatedUser?.role) {
+        notificationsViewModel.bindUserSession(authenticatedUser)
         announcementsViewModel.observeForSignedInUser(authenticatedUser?.uid)
         if (authenticatedUser != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
@@ -163,6 +176,50 @@ fun KbNavGraph(
         residentBillsViewModel.observePlotBills(authenticatedResident?.plotId)
         residentPaymentsViewModel.observeForResident(authenticatedResident)
         residentComplaintsViewModel.observeForUser(authenticatedResident)
+    }
+
+    LaunchedEffect(
+        authenticatedResident,
+        residentBillsState.isLoading,
+        residentBillsState.errorMessage,
+        residentBillsState.allBills
+    ) {
+        if (authenticatedResident != null && !residentBillsState.isLoading && residentBillsState.errorMessage == null) {
+            notificationsViewModel.onResidentBillsUpdated(authenticatedResident, residentBillsState.allBills)
+        }
+    }
+
+    LaunchedEffect(
+        authenticatedResident,
+        residentPaymentsState.isLoading,
+        residentPaymentsState.errorMessage,
+        residentPaymentsState.allPayments
+    ) {
+        if (authenticatedResident != null && !residentPaymentsState.isLoading && residentPaymentsState.errorMessage == null) {
+            notificationsViewModel.onResidentPaymentsUpdated(authenticatedResident, residentPaymentsState.allPayments)
+        }
+    }
+
+    LaunchedEffect(
+        authenticatedResident,
+        residentComplaintsState.isLoading,
+        residentComplaintsState.errorMessage,
+        residentComplaintsState.allComplaints
+    ) {
+        if (authenticatedResident != null && !residentComplaintsState.isLoading && residentComplaintsState.errorMessage == null) {
+            notificationsViewModel.onResidentComplaintsUpdated(authenticatedResident, residentComplaintsState.allComplaints)
+        }
+    }
+
+    LaunchedEffect(
+        authenticatedUser,
+        announcementsState.isLoading,
+        announcementsState.errorMessage,
+        announcementsState.announcements
+    ) {
+        if (authenticatedUser != null && !announcementsState.isLoading && announcementsState.errorMessage == null) {
+            notificationsViewModel.onAnnouncementsUpdated(authenticatedUser, announcementsState.announcements)
+        }
     }
 
     LaunchedEffect(
@@ -210,6 +267,7 @@ fun KbNavGraph(
                 KbRoutes.ADMIN_PAYMENT_SETTINGS,
                 KbRoutes.ADMIN_COMPLAINTS,
                 KbRoutes.ADMIN_ANNOUNCEMENTS,
+                KbRoutes.NOTIFICATIONS,
                 KbRoutes.SOCIETY_MAP,
                 KbRoutes.INVEST
             )
@@ -221,6 +279,7 @@ fun KbNavGraph(
                 KbRoutes.RESIDENT_PAYMENT_HISTORY,
                 KbRoutes.RESIDENT_COMPLAINTS,
                 KbRoutes.RESIDENT_AI_CHAT,
+                KbRoutes.NOTIFICATIONS,
                 KbRoutes.SOCIETY_MAP,
                 KbRoutes.INVEST
             )
@@ -261,6 +320,23 @@ fun KbNavGraph(
         currentRoute in bottomTabs.map { it.route }
 
     val homeRoute = if (isAdmin) KbRoutes.ADMIN_HOME else KbRoutes.RESIDENT_HOME
+
+    LaunchedEffect(authenticatedUser?.uid, pendingNotificationIntent) {
+        if (authenticatedUser != null && pendingNotificationIntent != null) {
+            val deepLink = KbNotificationHelper.extractDeepLink(pendingNotificationIntent, isAdmin)
+            if (deepLink != null) {
+                deepLink.notificationId?.let(notificationsViewModel::markAsRead)
+                navigateToNotificationTarget(
+                    navController = navController,
+                    targetType = deepLink.targetType,
+                    targetId = deepLink.targetId,
+                    isAdmin = isAdmin,
+                    homeRoute = homeRoute
+                )
+            }
+            onConsumeNotificationIntent()
+        }
+    }
 
     Scaffold(
         modifier = modifier,
@@ -376,6 +452,10 @@ fun KbNavGraph(
                     onOpenAiAssistant = {
                         navController.navigate(KbRoutes.RESIDENT_AI_CHAT)
                     },
+                    onOpenNotifications = {
+                        navController.navigate(KbRoutes.NOTIFICATIONS)
+                    },
+                    unreadNotificationsCount = notificationsState.unreadCount,
                     onSignOut = authViewModel::signOut
                 )
             }
@@ -522,6 +602,10 @@ fun KbNavGraph(
                             restoreState = true
                         }
                     },
+                    onOpenNotifications = {
+                        navController.navigate(KbRoutes.NOTIFICATIONS)
+                    },
+                    unreadNotificationsCount = notificationsState.unreadCount,
                     onSeedPlots = authViewModel::seedPlotsIfNeeded,
                     onSignOut = authViewModel::signOut
                 )
@@ -623,6 +707,102 @@ fun KbNavGraph(
                         }
                     }
                 )
+            }
+
+            composable(KbRoutes.NOTIFICATIONS) {
+                NotificationsScreen(
+                    notificationsViewModel = notificationsViewModel,
+                    onOpenNotificationTarget = { item ->
+                        navigateToNotificationTarget(
+                            navController = navController,
+                            targetType = item.targetType,
+                            targetId = item.targetId,
+                            isAdmin = isAdmin,
+                            homeRoute = homeRoute
+                        )
+                    },
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+        }
+    }
+}
+
+private fun navigateToNotificationTarget(
+    navController: NavHostController,
+    targetType: KbNotificationTargetType,
+    targetId: String?,
+    isAdmin: Boolean,
+    homeRoute: String
+) {
+    when (targetType) {
+        KbNotificationTargetType.BILL_DETAIL -> {
+            if (!isAdmin && !targetId.isNullOrBlank()) {
+                navController.navigate(KbRoutes.residentBillDetail(targetId)) {
+                    launchSingleTop = true
+                }
+            } else {
+                val route = if (isAdmin) KbRoutes.ADMIN_BILLS else KbRoutes.RESIDENT_BILLS
+                navController.navigate(route) {
+                    popUpTo(homeRoute) { saveState = true }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        }
+        KbNotificationTargetType.BILLS_LIST -> {
+            val route = if (isAdmin) KbRoutes.ADMIN_BILLS else KbRoutes.RESIDENT_BILLS
+            navController.navigate(route) {
+                popUpTo(homeRoute) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        KbNotificationTargetType.PAYMENT_HISTORY -> {
+            val route = if (isAdmin) KbRoutes.ADMIN_PAYMENTS else KbRoutes.RESIDENT_PAYMENT_HISTORY
+            navController.navigate(route) {
+                launchSingleTop = true
+            }
+        }
+        KbNotificationTargetType.ADMIN_PAYMENTS -> {
+            val route = if (isAdmin) KbRoutes.ADMIN_PAYMENTS else KbRoutes.RESIDENT_PAYMENT_HISTORY
+            navController.navigate(route) {
+                launchSingleTop = true
+            }
+        }
+        KbNotificationTargetType.RESIDENT_COMPLAINTS -> {
+            val route = if (isAdmin) KbRoutes.ADMIN_COMPLAINTS else KbRoutes.RESIDENT_COMPLAINTS
+            navController.navigate(route) {
+                popUpTo(homeRoute) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        KbNotificationTargetType.ADMIN_COMPLAINTS -> {
+            val route = if (isAdmin) KbRoutes.ADMIN_COMPLAINTS else KbRoutes.RESIDENT_COMPLAINTS
+            navController.navigate(route) {
+                popUpTo(homeRoute) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        KbNotificationTargetType.ANNOUNCEMENTS_FEED -> {
+            val route = if (isAdmin) KbRoutes.ADMIN_ANNOUNCEMENTS else KbRoutes.RESIDENT_HOME
+            navController.navigate(route) {
+                launchSingleTop = true
+            }
+        }
+        KbNotificationTargetType.INVEST_INQUIRIES -> {
+            navController.navigate(KbRoutes.INVEST) {
+                popUpTo(homeRoute) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+        KbNotificationTargetType.HOME -> {
+            navController.navigate(homeRoute) {
+                popUpTo(homeRoute) { inclusive = false }
+                launchSingleTop = true
             }
         }
     }

@@ -96,4 +96,17 @@
     <string name="master_plan_title">KB Gardens Master Plan Map</string>
     <string name="master_plan_subtitle">Fauri Qabza • Fauri Registry (St#1–St#11, 25x30 / 25x40 / 25x50). Tap to pinch-zoom.</string>
     <string name="zoom_master_plan">Zoom Master Plan</string>
+
+    <!-- Notifications -->
+    <string name="notifications_title">Notifications</string>
+    <string name="notification_settings_title">Notification Settings</string>
+    <string name="cd_notifications">Open notifications</string>
+    <string name="mark_all_read">Mark all read</string>
+    <string name="clear_all_notifications">Clear all notifications</string>
+    <string name="empty_notifications_title">No Notifications Yet</string>
+    <string name="empty_notifications_body">New utility bills, due-date reminders, payment receipts, complaint updates, and society notices will appear here.</string>
+    <string name="notification_permission_title">Notifications Are Off</string>
+    <string name="notification_permission_body">Enable notification permission so you never miss a bill due date, payment update, or urgent society notice.</string>
+    <string name="allow_notifications">Allow</string>
+    <string name="open_settings">Settings</string>
 </resources>

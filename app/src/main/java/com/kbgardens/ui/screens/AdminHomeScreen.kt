@@ -71,6 +71,8 @@ fun AdminHomeScreen(
     onOpenComplaints: () -> Unit,
     onOpenAnnouncements: () -> Unit,
     onOpenSocietyMap: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    unreadNotificationsCount: Int = 0,
     onSeedPlots: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -94,6 +96,10 @@ fun AdminHomeScreen(
             TopAppBar(
                 title = { Text(kbString(R.string.admin_portal_title)) },
                 actions = {
+                    NotificationBellTopAction(
+                        unreadCount = unreadNotificationsCount,
+                        onClick = onOpenNotifications
+                    )
                     LanguageAndThemeTopActions(
                         preferences = preferences,
                         isCurrentlyDark = isCurrentlyDark,

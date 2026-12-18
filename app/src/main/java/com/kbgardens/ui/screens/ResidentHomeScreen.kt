@@ -78,6 +78,8 @@ fun ResidentHomeScreen(
     onOpenSocietyMap: () -> Unit,
     onOpenComplaints: () -> Unit,
     onOpenAiAssistant: () -> Unit,
+    onOpenNotifications: () -> Unit,
+    unreadNotificationsCount: Int = 0,
     onSignOut: () -> Unit
 ) {
     val billsUiState by residentBillsViewModel.uiState.collectAsStateWithLifecycle()
@@ -108,6 +110,10 @@ fun ResidentHomeScreen(
             TopAppBar(
                 title = { Text(kbString(R.string.resident_portal_title)) },
                 actions = {
+                    NotificationBellTopAction(
+                        unreadCount = unreadNotificationsCount,
+                        onClick = onOpenNotifications
+                    )
                     LanguageAndThemeTopActions(
                         preferences = preferences,
                         isCurrentlyDark = isCurrentlyDark,

@@ -96,4 +96,17 @@
     <string name="master_plan_title">کے بی گارڈنز ماسٹر پلان نقشہ</string>
     <string name="master_plan_subtitle">فوری قبضہ • فوری رجسٹری (گلی 1 تا 11)۔ زوم کر کے پلاٹ دیکھنے کے لیے ٹیپ کریں۔</string>
     <string name="zoom_master_plan">نقشہ زوم کریں</string>
+
+    <!-- Notifications -->
+    <string name="notifications_title">اطلاعات</string>
+    <string name="notification_settings_title">اطلاعات کی ترتیبات</string>
+    <string name="cd_notifications">اطلاعات کھولیں</string>
+    <string name="mark_all_read">سب پڑھا ہوا نشان زد کریں</string>
+    <string name="clear_all_notifications">تمام اطلاعات صاف کریں</string>
+    <string name="empty_notifications_title">ابھی تک کوئی اطلاع نہیں</string>
+    <string name="empty_notifications_body">نئے بلز، آخری تاریخ کی یاددہانی، ادائیگی کی رسیدیں، شکایات کی اپڈیٹس اور سوسائٹی کے اعلانات یہاں ظاہر ہوں گے۔</string>
+    <string name="notification_permission_title">اطلاعات بند ہیں</string>
+    <string name="notification_permission_body">بل کی آخری تاریخ، ادائیگی کی تصدیق اور فوری اعلانات بروقت حاصل کرنے کے لیے اطلاعات کی اجازت دیں۔</string>
+    <string name="allow_notifications">اجازت دیں</string>
+    <string name="open_settings">ترتیبات</string>
 </resources>

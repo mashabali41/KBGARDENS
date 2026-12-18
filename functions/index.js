@@ -214,7 +214,8 @@ exports.onAnnouncementCreated = onDocumentCreated(
         type: "ANNOUNCEMENT",
         announcementId: event.params.announcementId,
         priority,
-      }
+      },
+      "kb_gardens_announcements"
     );
   }
 );
@@ -246,7 +247,82 @@ exports.onBillCreated = onDocumentCreated(
         type: "BILL",
         billId: event.params.billId,
         plotId: bill.plotId || "",
-      }
+      },
+      "kb_gardens_bills"
+    );
+  }
+);
+
+/**
+ * Sends a push notification to the assigned resident when an unpaid bill's amount or due date changes.
+ */
+exports.onBillUpdated = onDocumentUpdated(
+  "bills/{billId}",
+  async (event) => {
+    const before = event.data?.before?.data();
+    const after = event.data?.after?.data();
+    if (!before || !after) return;
+
+    if (after.status !== "UNPAID") return;
+
+    const amountChanged = Number(before.amountPkr) !== Number(after.amountPkr);
+    const dueDateChanged = Number(before.dueDate) !== Number(after.dueDate);
+    if (!amountChanged && !dueDateChanged) return;
+
+    const tokens = await getResidentTokensForPlot(after.residentUid, after.plotId);
+    if (tokens.length === 0) return;
+
+    const utilityLabel = formatUtilityName(after.utilityType);
+    const amountLabel = formatAmountPkr(after.amountPkr);
+    const dueLabel = formatUtcDate(after.dueDate);
+
+    await sendPushToTokens(
+      tokens,
+      {
+        title: `${utilityLabel} Bill Updated`,
+        body: `Updated amount: ${amountLabel}, due on ${dueLabel}.`,
+      },
+      {
+        type: "BILL_UPDATED",
+        billId: event.params.billId,
+        plotId: after.plotId || "",
+      },
+      "kb_gardens_bills"
+    );
+  }
+);
+
+/**
+ * Sends a push notification to active administrators when a resident submits a new complaint.
+ */
+exports.onComplaintCreated = onDocumentCreated(
+  "complaints/{complaintId}",
+  async (event) => {
+    const complaint = event.data?.data();
+    if (!complaint) return;
+
+    const tokens = await getActiveAdminTokens();
+    if (tokens.length === 0) return;
+
+    const category = formatUtilityName(complaint.category);
+    const urgency = (complaint.urgency || "MEDIUM").toUpperCase();
+    const plotLabel = complaint.street && complaint.plotNumber
+      ? `${complaint.street} Plot ${complaint.plotNumber}`
+      : (complaint.plotId || "Resident Plot");
+    const desc = truncateText((complaint.description || "New complaint submitted.").trim(), 160);
+
+    await sendPushToTokens(
+      tokens,
+      {
+        title: `New ${category} Complaint (${urgency})`,
+        body: `${plotLabel}: ${desc}`,
+      },
+      {
+        type: "COMPLAINT_SUBMITTED",
+        complaintId: event.params.complaintId,
+        plotId: complaint.plotId || "",
+      },
+      "kb_gardens_admin"
     );
   }
 );
@@ -284,7 +360,8 @@ exports.onComplaintUpdated = onDocumentUpdated(
         type: "COMPLAINT",
         complaintId: event.params.complaintId,
         status: after.status || "",
-      }
+      },
+      "kb_gardens_complaints"
     );
   }
 );
@@ -298,20 +375,7 @@ exports.onPaymentCreated = onDocumentCreated(
     const payment = event.data?.data();
     if (!payment || payment.status !== "PENDING") return;
 
-    const adminsSnap = await db
-      .collection(USERS_COLLECTION)
-      .where("role", "==", "admin")
-      .where("active", "==", true)
-      .get();
-
-    const tokens = [];
-    adminsSnap.forEach((doc) => {
-      const token = doc.data()?.fcmToken;
-      if (typeof token === "string" && token.trim().length > 0) {
-        tokens.push(token.trim());
-      }
-    });
-
+    const tokens = await getActiveAdminTokens();
     if (tokens.length === 0) return;
 
     const amountLabel = formatAmountPkr(payment.amountPkr);
@@ -330,7 +394,8 @@ exports.onPaymentCreated = onDocumentCreated(
         type: "PAYMENT_SUBMITTED",
         paymentId: event.params.paymentId,
         billId: payment.billId || "",
-      }
+      },
+      "kb_gardens_admin"
     );
   }
 );
@@ -378,7 +443,8 @@ exports.onPaymentUpdated = onDocumentUpdated(
         paymentId: event.params.paymentId,
         billId: after.billId || "",
         status: after.status,
-      }
+      },
+      "kb_gardens_payments"
     );
   }
 );
@@ -551,20 +617,7 @@ exports.onListingInquiryCreated = onDocumentCreated(
     const inquiry = event.data?.data();
     if (!inquiry) return;
 
-    const adminsSnap = await db
-      .collection(USERS_COLLECTION)
-      .where("role", "==", "admin")
-      .where("active", "==", true)
-      .get();
-
-    const tokens = [];
-    adminsSnap.forEach((doc) => {
-      const token = doc.data()?.fcmToken;
-      if (typeof token === "string" && token.trim().length > 0) {
-        tokens.push(token.trim());
-      }
-    });
-
+    const tokens = await getActiveAdminTokens();
     if (tokens.length === 0) return;
 
     const plotLabel = inquiry.street && inquiry.plotNumber
@@ -582,7 +635,8 @@ exports.onListingInquiryCreated = onDocumentCreated(
         type: "LISTING_INQUIRY",
         inquiryId: event.params.inquiryId,
         listingId: inquiry.listingId || "",
-      }
+      },
+      "kb_gardens_admin"
     );
   }
 );
@@ -629,7 +683,8 @@ exports.sendDueBillReminders = onSchedule(
             type: "BILL_REMINDER",
             billId: billDoc.id,
             plotId: bill.plotId || "",
-          }
+          },
+          "kb_gardens_bills"
         );
       }
 
@@ -642,6 +697,23 @@ exports.sendDueBillReminders = onSchedule(
     await Promise.allSettled(tasks);
   }
 );
+
+async function getActiveAdminTokens() {
+  const adminsSnap = await db
+    .collection(USERS_COLLECTION)
+    .where("role", "==", "admin")
+    .where("active", "==", true)
+    .get();
+
+  const tokens = [];
+  adminsSnap.forEach((doc) => {
+    const token = doc.data()?.fcmToken;
+    if (typeof token === "string" && token.trim().length > 0) {
+      tokens.push(token.trim());
+    }
+  });
+  return tokens;
+}
 
 async function getResidentTokensForPlot(residentUid, plotId) {
   const tokenSet = new Set();
@@ -672,7 +744,7 @@ async function getResidentTokensForPlot(residentUid, plotId) {
   return Array.from(tokenSet);
 }
 
-async function sendPushToTokens(tokens, notification, data) {
+async function sendPushToTokens(tokens, notification, data, channelId = "kb_gardens_alerts") {
   const uniqueTokens = Array.from(
     new Set(tokens.filter((t) => typeof t === "string" && t.trim().length > 0))
   );
@@ -689,7 +761,7 @@ async function sendPushToTokens(tokens, notification, data) {
       data,
       android: {
         notification: {
-          channelId: "kb_gardens_alerts",
+          channelId,
         },
       },
     });
