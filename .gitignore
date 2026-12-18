@@ -13,3 +13,5 @@
 .externalNativeBuild
 .cxx
 local.properties
+ml/yolo_complaints/runs/
+ml/yolo_complaints/kb_gardens_colab_workspace.zip
