@@ -1,0 +1,8 @@
+# ML / YOLO11 training and inference dependencies (recommended Python 3.10 - 3.12)
+ultralytics>=8.3.0
+torch>=2.2.0
+torchvision>=0.17.0
+PyYAML>=6.0.1
+opencv-python>=4.9.0
+Pillow>=11.0.0
+python-multipart>=0.0.9

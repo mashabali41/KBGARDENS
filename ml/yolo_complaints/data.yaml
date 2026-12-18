@@ -1,0 +1,16 @@
+# KB Gardens Complaint & Infrastructure Issue Detection Dataset (YOLO format)
+# Path is relative to this file when run from ml/yolo_complaints/ or resolved by scripts/train_yolo.py
+path: ./dataset
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: pothole
+  1: road_damage
+  2: garbage_overflow
+  3: water_leak
+  4: sewerage_overflow
+  5: streetlight_damage
+  6: electrical_hazard
+  7: gas_meter_leak_damage

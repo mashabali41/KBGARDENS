@@ -1,0 +1,8 @@
+pothole
+road_damage
+garbage_overflow
+water_leak
+sewerage_overflow
+streetlight_damage
+electrical_hazard
+gas_meter_leak_damage

@@ -8,17 +8,28 @@ const { HmacHostedGateway } = require("../gateway/HmacHostedGateway");
 const { createPaymentGateway } = require("../gateway");
 const { createServer } = require("../server");
 
-test("SafepayGateway creates hosted /order/v1/init session and /components checkout URL", async () => {
+test("SafepayGateway creates Flex /order/payments/v3 session, passport tbt, and /embedded checkout URL", async () => {
   const requests = [];
   const mockFetch = async (url, options) => {
     requests.push({ url, options });
+    if (url.endsWith("/client/passport/v1/token")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: "tbt_passport_jwt_abc",
+        }),
+      };
+    }
     return {
       ok: true,
       status: 200,
       json: async () => ({
         data: {
-          token: "track_test_123456",
-          state: "TRACKER_STARTED",
+          tracker: {
+            token: "track_test_123456",
+            state: "TRACKER_STARTED",
+          },
         },
       }),
     };
@@ -49,21 +60,32 @@ test("SafepayGateway creates hosted /order/v1/init session and /components check
   assert.equal(session.gatewaySessionId, "track_test_123456");
   assert.equal(session.gatewayOrderRef, "KBG-SP-PAY_ABC1");
 
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, "https://sandbox.api.getsafepay.com/order/v1/init");
-  const sentBody = JSON.parse(requests[0].options.body);
-  assert.equal(sentBody.client, "sec_sandbox_api_key");
-  assert.equal(sentBody.amount, 3250.5);
+  assert.equal(requests.length, 2);
+  const sessionReq = requests.find((r) => r.url.endsWith("/order/payments/v3/"));
+  const passportReq = requests.find((r) => r.url.endsWith("/client/passport/v1/token"));
+  assert.ok(sessionReq, "Expected /order/payments/v3/ call");
+  assert.ok(passportReq, "Expected /client/passport/v1/token call");
+  assert.equal(sessionReq.url, "https://sandbox.api.getsafepay.com/order/payments/v3/");
+  assert.equal(sessionReq.options.headers["X-SFPY-MERCHANT-SECRET"], "merchant_secret_xyz");
+  assert.equal(passportReq.options.headers["X-SFPY-MERCHANT-SECRET"], "merchant_secret_xyz");
+
+  const sentBody = JSON.parse(sessionReq.options.body);
+  assert.equal(sentBody.merchant_api_key, "sec_sandbox_api_key");
+  assert.equal(sentBody.intent, "CYBERSOURCE");
+  assert.equal(sentBody.mode, "payment");
+  assert.equal(sentBody.amount, 325050);
   assert.equal(sentBody.currency, "PKR");
-  assert.equal(sentBody.environment, "sandbox");
+  assert.equal(sentBody.entry_mode, undefined);
+  assert.equal(sentBody.metadata.order_id, "pay_abc12345");
+  assert.equal(sentBody.metadata.source, "hosted");
 
   const parsedUrl = new URL(session.checkoutUrl);
-  assert.equal(parsedUrl.origin + parsedUrl.pathname, "https://sandbox.api.getsafepay.com/components");
-  assert.equal(parsedUrl.searchParams.get("env"), "sandbox");
-  assert.equal(parsedUrl.searchParams.get("beacon"), "track_test_123456");
+  assert.equal(parsedUrl.origin + parsedUrl.pathname, "https://sandbox.api.getsafepay.com/embedded/");
+  assert.equal(parsedUrl.searchParams.get("environment"), "sandbox");
+  assert.equal(parsedUrl.searchParams.get("tracker"), "track_test_123456");
+  assert.equal(parsedUrl.searchParams.get("tbt"), "tbt_passport_jwt_abc");
   assert.equal(parsedUrl.searchParams.get("order_id"), "pay_abc12345");
-  assert.equal(parsedUrl.searchParams.get("source"), "custom");
-  assert.equal(parsedUrl.searchParams.get("webhooks"), "true");
+  assert.equal(parsedUrl.searchParams.get("source"), "hosted");
   assert.equal(
     parsedUrl.searchParams.get("redirect_url"),
     "https://us-central1-kbg.cloudfunctions.net/paymentReturn"
@@ -74,15 +96,22 @@ test("SafepayGateway creates hosted /order/v1/init session and /components check
   );
 });
 
-test("SafepayGateway targets production /order/v1/init and getsafepay.com/components", async () => {
+test("SafepayGateway targets production /order/payments/v3 and getsafepay.com/embedded/", async () => {
   const requests = [];
   const mockFetch = async (url, options) => {
     requests.push({ url, options });
+    if (url.endsWith("/client/passport/v1/token")) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ data: "tbt_live_999" }),
+      };
+    }
     return {
       ok: true,
       status: 200,
       json: async () => ({
-        data: { token: "track_v1_999" },
+        data: { tracker: { token: "track_v3_999" } },
       }),
     };
   };
@@ -90,6 +119,7 @@ test("SafepayGateway targets production /order/v1/init and getsafepay.com/compon
   const gateway = new SafepayGateway({
     environment: "production",
     apiKey: "sec_live_api_key",
+    secretKey: "merchant_live_secret",
     fetchImpl: mockFetch,
   });
 
@@ -101,13 +131,15 @@ test("SafepayGateway targets production /order/v1/init and getsafepay.com/compon
   });
 
   assert.equal(gateway.providerName, "SAFEPAY");
-  assert.equal(session.gatewaySessionId, "track_v1_999");
-  assert.equal(requests[0].url, "https://api.getsafepay.com/order/v1/init");
-  const sentBody = JSON.parse(requests[0].options.body);
-  assert.equal(sentBody.client, "sec_live_api_key");
-  assert.equal(sentBody.amount, 1500);
-  assert.equal(sentBody.environment, "production");
-  assert.ok(session.checkoutUrl.startsWith("https://www.getsafepay.com/components?"));
+  assert.equal(session.gatewaySessionId, "track_v3_999");
+  const sessionReq = requests.find((r) => r.url.endsWith("/order/payments/v3/"));
+  assert.ok(sessionReq);
+  assert.equal(sessionReq.url, "https://api.getsafepay.com/order/payments/v3/");
+  const sentBody = JSON.parse(sessionReq.options.body);
+  assert.equal(sentBody.merchant_api_key, "sec_live_api_key");
+  assert.equal(sentBody.amount, 150000);
+  assert.ok(session.checkoutUrl.startsWith("https://getsafepay.com/embedded/?"));
+  assert.ok(session.checkoutUrl.includes("tbt=tbt_live_999"));
 });
 
 test("SafepayGateway verifies v2 webhook signature with timestamp and parses minor-unit amount", () => {
@@ -320,10 +352,13 @@ test("Standalone Spark server handles /health, /paymentReturn, /createPayment, a
     apiKey: "sec_test",
     secretKey: "secret_test",
     webhookSecret,
-    fetchImpl: async () => ({
+    fetchImpl: async (url) => ({
       ok: true,
       status: 200,
-      json: async () => ({ data: { tracker: { token: "track_spark_1" } } }),
+      json: async () =>
+        url.endsWith("/client/passport/v1/token")
+          ? { data: "tbt_spark_1" }
+          : { data: { tracker: { token: "track_spark_1" } } },
     }),
   });
 
@@ -393,7 +428,8 @@ test("Standalone Spark server handles /health, /paymentReturn, /createPayment, a
   assert.equal(createRes.status, 200);
   const createJson = await createRes.json();
   assert.equal(createJson.paymentId, "pay_gen_1");
-  assert.ok(createJson.checkoutUrl.includes("beacon=track_spark_1"));
+  assert.ok(createJson.checkoutUrl.includes("tracker=track_spark_1"));
+  assert.ok(createJson.checkoutUrl.includes("tbt=tbt_spark_1"));
 
   const webhookPayload = {
     specversion: "1.0",

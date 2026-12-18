@@ -1,0 +1,117 @@
+# Maps external public dataset class labels (Roboflow / Kaggle / Hugging Face / CVAT)
+# to the 8 canonical KB Gardens complaint classes in classes.txt.
+# Matching is case-insensitive with spaces and hyphens normalized to underscores.
+
+aliases:
+  pothole:
+    - pothole
+    - potholes
+    - pot_hole
+    - pot_holes
+    - road_pothole
+    - asphalt_pothole
+
+  road_damage:
+    - road_damage
+    - road_broken
+    - damaged_road
+    - road_crack
+    - crack
+    - cracks
+    - longitudinal_crack
+    - transverse_crack
+    - alligator_crack
+    - crocodile_crack
+    - pavement_crack
+    - rutting
+    - manhole_damage
+    - damaged_manhole
+
+  garbage_overflow:
+    - garbage_overflow
+    - garbage
+    - garbage_dumping
+    - garbage_pile
+    - trash
+    - trash_pile
+    - litter
+    - littering
+    - waste
+    - solid_waste
+    - rubbish
+    - overflowing_bin
+    - dumpster_overflow
+    - plastic_waste
+
+  water_leak:
+    - water_leak
+    - water_leakage
+    - pipe_leak
+    - pipe_burst
+    - leaking_pipe
+    - water_logging
+    - waterlogging
+    - water_puddle
+    - flooded_road
+    - broken_pipe
+
+  sewerage_overflow:
+    - sewerage_overflow
+    - sewage_overflow
+    - sewage
+    - sewerage
+    - drainage_water
+    - drain_overflow
+    - gutter_overflow
+    - blocked_drain
+    - open_manhole
+    - manhole_overflow
+
+  streetlight_damage:
+    - streetlight_damage
+    - broken_streetlight
+    - damaged_streetlight
+    - street_light_off
+    - broken_lamp
+    - street_lamp_damage
+
+  electrical_hazard:
+    - electrical_hazard
+    - exposed_wire
+    - dangling_wire
+    - loose_wire
+    - fallen_pole
+    - damaged_pole
+    - transformer_spark
+    - electric_spark
+    - short_circuit
+    - broken_electric_pole
+
+  gas_meter_leak_damage:
+    - gas_meter_leak_damage
+    - gas_leak
+    - gas_meter_damage
+    - damaged_gas_meter
+    - gas_pipe_leak
+
+# Optional guidance for finding public datasets compatible with import_datasets.py
+recommended_hubs:
+  roboflow_universe:
+    url: https://universe.roboflow.com
+    export_format: yolov8
+    search_terms:
+      - pothole road damage
+      - civic issues
+      - garbage detection
+      - water leakage
+  kaggle:
+    url: https://www.kaggle.com/datasets
+    search_terms:
+      - pothole detection yolo
+      - road damage dataset yolo
+      - garbage detection yolo
+  huggingface:
+    url: https://huggingface.co/datasets
+    search_terms:
+      - pothole detection yolo
+      - waste garbage detection yolo

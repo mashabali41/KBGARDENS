@@ -1,0 +1,42 @@
+{
+  "pothole": {
+    "category": "ROAD",
+    "urgency": "MEDIUM",
+    "guidanceTip": "Capture a wider street view showing nearby plot markers so the road crew can locate and patch the pothole."
+  },
+  "road_damage": {
+    "category": "ROAD",
+    "urgency": "HIGH",
+    "guidanceTip": "Avoid driving over broken edges and include the nearest street sign in your photo for priority repair."
+  },
+  "garbage_overflow": {
+    "category": "OTHER",
+    "urgency": "MEDIUM",
+    "guidanceTip": "Sanitation staff will be notified. Mention if bins are blocking a driveway or street corner."
+  },
+  "water_leak": {
+    "category": "WATER",
+    "urgency": "HIGH",
+    "guidanceTip": "If safe, shut off your plot valve and capture a clear photo of the leaking pipe, joint, or meter."
+  },
+  "sewerage_overflow": {
+    "category": "SEWERAGE",
+    "urgency": "URGENT",
+    "guidanceTip": "Keep clear of standing sewage water and mention the nearest manhole or street junction."
+  },
+  "streetlight_damage": {
+    "category": "ELECTRICITY",
+    "urgency": "MEDIUM",
+    "guidanceTip": "Note the pole number or nearest plot so the society electrician can inspect the streetlight fixture."
+  },
+  "electrical_hazard": {
+    "category": "ELECTRICITY",
+    "urgency": "URGENT",
+    "guidanceTip": "Stay clear of exposed wires or sparking equipment and alert 24/7 Main Gate security immediately."
+  },
+  "gas_meter_leak_damage": {
+    "category": "GAS",
+    "urgency": "URGENT",
+    "guidanceTip": "Shut off the main gas valve, avoid sparks or switches, and alert 24/7 Main Gate security immediately."
+  }
+}

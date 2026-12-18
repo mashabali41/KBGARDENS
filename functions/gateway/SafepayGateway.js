@@ -3,8 +3,8 @@ const { PaymentGateway } = require("./PaymentGateway");
 
 const SANDBOX_API_BASE = "https://sandbox.api.getsafepay.com";
 const PRODUCTION_API_BASE = "https://api.getsafepay.com";
-const SANDBOX_CHECKOUT_URL = "https://sandbox.api.getsafepay.com/components";
-const PRODUCTION_CHECKOUT_URL = "https://www.getsafepay.com/components";
+const SANDBOX_CHECKOUT_URL = "https://sandbox.api.getsafepay.com/embedded/";
+const PRODUCTION_CHECKOUT_URL = "https://getsafepay.com/embedded/";
 const DEFAULT_TIMESTAMP_TOLERANCE_MS = 5 * 60 * 1000;
 
 /**
@@ -56,21 +56,29 @@ class SafepayGateway extends PaymentGateway {
         "Safepay API key is not configured in Firebase Secret Manager (PAYMENT_GATEWAY_API_KEY)."
       );
     }
+    if (!this.secretKey) {
+      throw new Error(
+        "Safepay secret key is not configured (PAYMENT_GATEWAY_SECRET_KEY)."
+      );
+    }
 
     const amountPkr = Number(params.amountPkr);
     if (!Number.isFinite(amountPkr) || amountPkr <= 0) {
       throw new Error("Invalid bill amount for Safepay checkout.");
     }
 
-    const trackerToken = await this._initializeTracker(amountPkr);
+    const [trackerToken, passportToken] = await Promise.all([
+      this._initializeTracker(params, amountPkr),
+      this._createPassportToken(),
+    ]);
     const gatewayOrderRef = `KBG-SP-${params.paymentId.slice(0, 8).toUpperCase()}`;
 
     const checkoutUrl = new URL(this.checkoutBaseUrl);
-    checkoutUrl.searchParams.set("env", this.environment);
-    checkoutUrl.searchParams.set("beacon", trackerToken);
+    checkoutUrl.searchParams.set("environment", this.environment);
+    checkoutUrl.searchParams.set("tracker", trackerToken);
+    checkoutUrl.searchParams.set("tbt", passportToken);
+    checkoutUrl.searchParams.set("source", "hosted");
     checkoutUrl.searchParams.set("order_id", params.paymentId);
-    checkoutUrl.searchParams.set("source", "custom");
-    checkoutUrl.searchParams.set("webhooks", "true");
 
     if (params.returnUrl) {
       checkoutUrl.searchParams.set("redirect_url", params.returnUrl);
@@ -85,32 +93,27 @@ class SafepayGateway extends PaymentGateway {
     };
   }
 
-  async _initializeTracker(amountPkr) {
-    // Use Safepay's hosted-checkout order initialization endpoint (/order/v1/init)
-    // so the generated tracker starts in TRACKER_STARTED state for /components checkout.
-    const endpoint = `${this.apiBaseUrl}/order/v1/init`;
-    const headers = {
-      "Content-Type": "application/json",
-    };
+  /**
+   * Initializes a Safepay Flex checkout tracker in minor units (paisa) so
+   * Safepay's `/embedded/` checkout displays guest card and local payment methods
+   * without forcing a Safepay wallet login screen.
+   */
+  async _initializeTracker(params, amountPkr) {
+    const amountPaisa = Math.round(amountPkr * 100);
     const payload = {
-      client: this.apiKey,
-      amount: Number(amountPkr.toFixed(2)),
+      merchant_api_key: this.apiKey,
+      intent: "CYBERSOURCE",
+      mode: "payment",
       currency: "PKR",
-      environment: this.environment,
+      amount: amountPaisa,
+      include_fees: true,
+      metadata: {
+        source: "hosted",
+        order_id: params.paymentId,
+      },
     };
 
-    const response = await this.fetchImpl(endpoint, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(payload),
-    });
-
-    const responseJson = await response.json().catch(() => null);
-    if (!response.ok) {
-      const apiError = extractSafepayError(responseJson) || `Safepay API returned HTTP ${response.status}.`;
-      throw new Error(apiError);
-    }
-
+    const responseJson = await this._postSafepayJson("/order/payments/v3/", payload);
     const trackerToken =
       responseJson?.data?.tracker?.token ||
       responseJson?.data?.token ||
@@ -119,6 +122,41 @@ class SafepayGateway extends PaymentGateway {
       throw new Error("Safepay response did not include a tracker token.");
     }
     return trackerToken.trim();
+  }
+
+  /**
+   * Generates a short-lived Passport TBT token required to authenticate
+   * Safepay's hosted `/embedded/` checkout page.
+   */
+  async _createPassportToken() {
+    const responseJson = await this._postSafepayJson("/client/passport/v1/token", {});
+    const token =
+      typeof responseJson?.data === "string"
+        ? responseJson.data.trim()
+        : firstNonEmptyString([responseJson?.data?.token]);
+    if (!token) {
+      throw new Error("Safepay response did not include a passport token.");
+    }
+    return token;
+  }
+
+  async _postSafepayJson(path, payload) {
+    const endpoint = `${this.apiBaseUrl}${path}`;
+    const response = await this.fetchImpl(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-SFPY-MERCHANT-SECRET": this.secretKey,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    const responseJson = await response.json().catch(() => null);
+    if (!response.ok) {
+      const apiError = extractSafepayError(responseJson) || `Safepay API returned HTTP ${response.status}.`;
+      throw new Error(apiError);
+    }
+    return responseJson;
   }
 
   verifyAndParseWebhook({ headers, rawBody, body }) {

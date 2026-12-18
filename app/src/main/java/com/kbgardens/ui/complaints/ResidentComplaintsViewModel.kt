@@ -48,6 +48,10 @@ data class ResidentComplaintsUiState(
     val description: String = "",
     val descriptionError: String? = null,
     val selectedPhotoUri: Uri? = null,
+    val isAnalyzingPhoto: Boolean = false,
+    val visionAnalysis: ComplaintVisionAnalysis? = null,
+    val visionError: String? = null,
+    val visionServerUrl: String = "",
     val selectedDetailComplaintId: String? = null,
     val errorMessage: String? = null
 ) {
@@ -63,10 +67,15 @@ data class ResidentComplaintsUiState(
 class ResidentComplaintsViewModel @JvmOverloads constructor(
     application: Application,
     private val firestoreRepository: FirestoreRepository = FirestoreRepository(),
-    private val complaintRepository: ComplaintRepository = ComplaintRepository()
+    private val complaintRepository: ComplaintRepository = ComplaintRepository(),
+    private val visionClient: ComplaintVisionClient = ComplaintVisionClient()
 ) : AndroidViewModel(application) {
 
-    private val _uiState = MutableStateFlow(ResidentComplaintsUiState())
+    private val _uiState = MutableStateFlow(
+        ResidentComplaintsUiState(
+            visionServerUrl = visionClient.getServerUrl(application)
+        )
+    )
     val uiState: StateFlow<ResidentComplaintsUiState> = _uiState.asStateFlow()
 
     private val _snackbarEvents = Channel<ComplaintSnackbarEvent>(Channel.BUFFERED)
@@ -74,6 +83,7 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
 
     private var listenerJob: Job? = null
     private var triageJob: Job? = null
+    private var visionJob: Job? = null
     private var observedPlotId: String? = null
 
     fun observeForUser(user: User?) {
@@ -180,6 +190,7 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
 
     fun openCreateDialog() {
         triageJob?.cancel()
+        visionJob?.cancel()
         _uiState.update {
             it.copy(
                 showCreateDialog = true,
@@ -191,7 +202,10 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
                 triageSuggestion = null,
                 description = "",
                 descriptionError = null,
-                selectedPhotoUri = null
+                selectedPhotoUri = null,
+                isAnalyzingPhoto = false,
+                visionAnalysis = null,
+                visionError = null
             )
         }
     }
@@ -199,6 +213,7 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
     fun dismissCreateDialog() {
         if (_uiState.value.isSubmitting) return
         triageJob?.cancel()
+        visionJob?.cancel()
         _uiState.update { it.copy(showCreateDialog = false) }
     }
 
@@ -277,7 +292,111 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
     }
 
     fun onPhotoSelected(uri: Uri?) {
-        _uiState.update { it.copy(selectedPhotoUri = uri) }
+        visionJob?.cancel()
+        if (uri == null) {
+            _uiState.update {
+                it.copy(
+                    selectedPhotoUri = null,
+                    isAnalyzingPhoto = false,
+                    visionAnalysis = null,
+                    visionError = null
+                )
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                selectedPhotoUri = uri,
+                visionAnalysis = null,
+                visionError = null
+            )
+        }
+        if (_uiState.value.visionServerUrl.isNotBlank()) {
+            analyzePhoto(uri)
+        }
+    }
+
+    fun analyzeSelectedPhotoNow() {
+        val uri = _uiState.value.selectedPhotoUri ?: return
+        if (_uiState.value.visionServerUrl.isBlank()) {
+            _uiState.update {
+                it.copy(visionError = "Configure a YOLO Vision Server URL to scan photos.")
+            }
+            return
+        }
+        visionJob?.cancel()
+        analyzePhoto(uri)
+    }
+
+    fun updateVisionServerUrl(rawUrl: String): String? {
+        if (!ComplaintVisionClient.isValidServerUrl(rawUrl)) {
+            return "Enter a valid HTTPS URL (or http://10.0.2.2:8000 / http://127.0.0.1:8000 for local testing)."
+        }
+        val saved = visionClient.saveServerUrl(getApplication(), rawUrl)
+        _uiState.update { it.copy(visionServerUrl = saved, visionError = null) }
+        val photoUri = _uiState.value.selectedPhotoUri
+        if (photoUri != null && saved.isNotBlank()) {
+            visionJob?.cancel()
+            analyzePhoto(photoUri)
+        }
+        return null
+    }
+
+    private fun analyzePhoto(uri: Uri) {
+        val serverUrl = _uiState.value.visionServerUrl
+        if (serverUrl.isBlank()) return
+        visionJob = viewModelScope.launch {
+            _uiState.update { it.copy(isAnalyzingPhoto = true, visionError = null) }
+            try {
+                val analysis = visionClient.analyzePhoto(getApplication(), uri, serverUrl)
+                val suggestion = analysis.toTriageSuggestion()
+                _uiState.update { state ->
+                    if (state.selectedPhotoUri != uri) {
+                        state.copy(isAnalyzingPhoto = false)
+                    } else {
+                        val nextCategory = if (suggestion != null && !state.categoryManuallySelected) {
+                            suggestion.suggestedCategory
+                        } else {
+                            state.selectedCategory
+                        }
+                        val nextUrgency = if (suggestion != null && !state.urgencyManuallySelected) {
+                            suggestion.suggestedUrgency
+                        } else {
+                            state.selectedUrgency
+                        }
+                        val nextTriage = if (suggestion != null &&
+                            (state.triageSuggestion == null ||
+                                state.triageSuggestion.source == ComplaintVisionAnalysis.SOURCE_YOLO)
+                        ) {
+                            suggestion
+                        } else {
+                            state.triageSuggestion
+                        }
+                        state.copy(
+                            isAnalyzingPhoto = false,
+                            visionAnalysis = analysis,
+                            visionError = null,
+                            selectedCategory = nextCategory,
+                            selectedUrgency = nextUrgency,
+                            triageSuggestion = nextTriage
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { state ->
+                    if (state.selectedPhotoUri != uri) {
+                        state.copy(isAnalyzingPhoto = false)
+                    } else {
+                        state.copy(
+                            isAnalyzingPhoto = false,
+                            visionError = mapVisionError(e)
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun openComplaintDetail(complaintId: String) {
@@ -366,6 +485,21 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
                 is FirebaseNetworkException ->
                     "Network error. Check your internet connection."
                 else -> exception.localizedMessage ?: "Failed to process complaint."
+            }
+        }
+
+        internal fun mapVisionError(exception: Exception): String {
+            val msg = exception.localizedMessage?.trim().orEmpty()
+            return when {
+                msg.contains("not loaded", ignoreCase = true) ||
+                    msg.contains("not found", ignoreCase = true) -> msg
+                msg.contains("Failed to connect", ignoreCase = true) ||
+                    msg.contains("ECONNREFUSED", ignoreCase = true) ||
+                    msg.contains("ConnectException", ignoreCase = true) ||
+                    msg.contains("timeout", ignoreCase = true) ->
+                    "YOLO vision server unreachable. You can still submit your complaint normally."
+                msg.isNotEmpty() -> msg
+                else -> "Could not analyze photo with YOLO server."
             }
         }
     }

@@ -4,17 +4,22 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +33,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.ReportProblem
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -65,7 +72,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -73,6 +85,7 @@ import com.kbgardens.R
 import com.kbgardens.data.model.Complaint
 import com.kbgardens.ui.complaints.ComplaintFormatters
 import com.kbgardens.ui.complaints.ComplaintTriageSuggestion
+import com.kbgardens.ui.complaints.ComplaintVisionAnalysis
 import com.kbgardens.ui.complaints.ResidentComplaintsUiState
 import com.kbgardens.ui.complaints.ResidentComplaintsViewModel
 import com.kbgardens.ui.settings.kbString
@@ -90,6 +103,7 @@ fun ResidentComplaintsScreen(
     val uiState by complaintsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var lastSnackbarError by remember { mutableStateOf(false) }
+    var showVisionServerDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         complaintsViewModel.snackbarEvents.collect { event ->
@@ -101,6 +115,14 @@ fun ResidentComplaintsScreen(
         }
     }
 
+    if (showVisionServerDialog) {
+        VisionServerUrlDialog(
+            initialUrl = uiState.visionServerUrl,
+            onSave = complaintsViewModel::updateVisionServerUrl,
+            onDismiss = { showVisionServerDialog = false }
+        )
+    }
+
     if (uiState.showCreateDialog) {
         SubmitComplaintDialog(
             selectedCategory = uiState.selectedCategory,
@@ -108,6 +130,9 @@ fun ResidentComplaintsScreen(
             description = uiState.description,
             descriptionError = uiState.descriptionError,
             selectedPhotoUri = uiState.selectedPhotoUri,
+            isAnalyzingPhoto = uiState.isAnalyzingPhoto,
+            visionAnalysis = uiState.visionAnalysis,
+            visionError = uiState.visionError,
             isTriaging = uiState.isTriaging,
             triageSuggestion = uiState.triageSuggestion,
             isSubmitting = uiState.isSubmitting,
@@ -116,6 +141,8 @@ fun ResidentComplaintsScreen(
             onDescriptionChanged = complaintsViewModel::onDescriptionChanged,
             onRequestAiTriage = complaintsViewModel::requestAiTriageNow,
             onPhotoSelected = complaintsViewModel::onPhotoSelected,
+            onAnalyzePhoto = complaintsViewModel::analyzeSelectedPhotoNow,
+            onConfigureVisionServer = { showVisionServerDialog = true },
             onSubmit = complaintsViewModel::submitComplaint,
             onDismiss = complaintsViewModel::dismissCreateDialog
         )
@@ -278,7 +305,7 @@ fun ResidentComplaintsScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SubmitComplaintDialog(
     selectedCategory: String,
@@ -286,6 +313,9 @@ private fun SubmitComplaintDialog(
     description: String,
     descriptionError: String?,
     selectedPhotoUri: Uri?,
+    isAnalyzingPhoto: Boolean,
+    visionAnalysis: ComplaintVisionAnalysis?,
+    visionError: String?,
     isTriaging: Boolean,
     triageSuggestion: ComplaintTriageSuggestion?,
     isSubmitting: Boolean,
@@ -294,6 +324,8 @@ private fun SubmitComplaintDialog(
     onDescriptionChanged: (String) -> Unit,
     onRequestAiTriage: () -> Unit,
     onPhotoSelected: (Uri?) -> Unit,
+    onAnalyzePhoto: () -> Unit,
+    onConfigureVisionServer: () -> Unit,
     onSubmit: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -450,36 +482,191 @@ private fun SubmitComplaintDialog(
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AsyncImage(
-                            model = selectedPhotoUri,
-                            contentDescription = "Selected complaint photo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
+                        val hasDimensions = visionAnalysis != null &&
+                            visionAnalysis.imageWidth > 0 &&
+                            visionAnalysis.imageHeight > 0
+                        val previewModifier = if (hasDimensions) {
+                            Modifier
                                 .fillMaxWidth()
-                                .height(150.dp)
+                                .aspectRatio(
+                                    (visionAnalysis.imageWidth.toFloat() / visionAnalysis.imageHeight.toFloat())
+                                        .coerceIn(0.6f, 2.2f)
+                                )
+                                .heightIn(max = 220.dp)
                                 .clip(MaterialTheme.shapes.medium)
-                        )
+                        } else {
+                            Modifier
+                                .fillMaxWidth()
+                                .height(160.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                        }
+
+                        Box(modifier = previewModifier) {
+                            AsyncImage(
+                                model = selectedPhotoUri,
+                                contentDescription = "Selected complaint photo",
+                                contentScale = if (hasDimensions) ContentScale.FillBounds else ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            val detections = visionAnalysis?.detections.orEmpty()
+                            if (detections.isNotEmpty() && hasDimensions) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val strokeWidthPx = 2.5.dp.toPx()
+                                    detections.forEach { det ->
+                                        if (det.normalizedBbox.size == 4) {
+                                            val x1 = det.normalizedBbox[0] * size.width
+                                            val y1 = det.normalizedBbox[1] * size.height
+                                            val x2 = det.normalizedBbox[2] * size.width
+                                            val y2 = det.normalizedBbox[3] * size.height
+                                            val boxColor = when (det.urgency) {
+                                                Complaint.URGENCY_URGENT -> Color(0xFFD32F2F)
+                                                Complaint.URGENCY_HIGH -> Color(0xFFEF6C00)
+                                                else -> Color(0xFF1B5E20)
+                                            }
+                                            drawRect(
+                                                color = boxColor,
+                                                topLeft = Offset(x1, y1),
+                                                size = Size(
+                                                    width = (x2 - x1).coerceAtLeast(4f),
+                                                    height = (y2 - y1).coerceAtLeast(4f)
+                                                ),
+                                                style = Stroke(width = strokeWidthPx)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Compressed automatically on upload",
+                                text = "Compressed on upload",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            TextButton(
-                                onClick = { onPhotoSelected(null) },
-                                enabled = !isSubmitting
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(
+                                    onClick = onAnalyzePhoto,
+                                    enabled = !isSubmitting && !isAnalyzingPhoto
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.DocumentScanner,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (isAnalyzingPhoto) "Scanning..." else "Scan")
+                                }
+                                IconButton(
+                                    onClick = onConfigureVisionServer,
+                                    enabled = !isSubmitting
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Settings,
+                                        contentDescription = "YOLO Vision Server URL",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                TextButton(
+                                    onClick = { onPhotoSelected(null) },
+                                    enabled = !isSubmitting
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("Remove")
+                                }
+                            }
+                        }
+
+                        if (isAnalyzingPhoto) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Remove")
+                                Text(
+                                    text = "Analyzing photo with YOLO11...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        } else if (visionAnalysis != null) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "YOLO11 Vision (${visionAnalysis.inferenceMs.toInt()} ms)",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Text(
+                                        text = visionAnalysis.summary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    if (visionAnalysis.detections.isNotEmpty()) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            visionAnalysis.detections.take(4).forEach { det ->
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.surface,
+                                                    shape = MaterialTheme.shapes.extraSmall
+                                                ) {
+                                                    Text(
+                                                        text = "${det.displayLabel} ${det.confidencePercent}%",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurface,
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (visionError != null) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = visionError,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = onAnalyzePhoto) {
+                                            Text("Retry Scan")
+                                        }
+                                        TextButton(onClick = onConfigureVisionServer) {
+                                            Text("Server URL")
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -566,6 +753,60 @@ private fun ResidentComplaintDetailDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text("Close")
+            }
+        }
+    )
+}
+
+@Composable
+private fun VisionServerUrlDialog(
+    initialUrl: String,
+    onSave: (String) -> String?,
+    onDismiss: () -> Unit
+) {
+    var urlInput by remember(initialUrl) { mutableStateOf(initialUrl) }
+    var urlError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("YOLO Vision API Server") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Set the FastAPI YOLO11 backend base URL. Use http://10.0.2.2:8000 on Android Emulator or an HTTPS URL for deployed servers.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = urlInput,
+                    onValueChange = {
+                        urlInput = it
+                        urlError = null
+                    },
+                    label = { Text("Base URL") },
+                    placeholder = { Text("http://10.0.2.2:8000") },
+                    isError = urlError != null,
+                    supportingText = urlError?.let { { Text(it) } },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val err = onSave(urlInput)
+                if (err != null) {
+                    urlError = err
+                } else {
+                    onDismiss()
+                }
+            }) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
             }
         }
     )
