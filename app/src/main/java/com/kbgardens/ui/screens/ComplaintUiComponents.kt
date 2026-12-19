@@ -1,12 +1,20 @@
 package com.kbgardens.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddRoad
 import androidx.compose.material.icons.filled.Bolt
@@ -126,14 +134,16 @@ internal fun ComplaintCard(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        )
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -142,15 +152,23 @@ internal fun ComplaintCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = complaintCategoryIcon(complaint.category),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = complaintCategoryIcon(complaint.category),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                     Column {
                         Text(
                             text = ComplaintFormatters.categoryDisplayName(complaint.category),
@@ -287,36 +305,73 @@ internal fun ComplaintStatusHistoryTimeline(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
+            val (_, onWarnContainer, _) = warningColors()
             entries.forEachIndexed { index, entry ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                val dotColor = when (entry.status) {
+                    Complaint.STATUS_RESOLVED -> MaterialTheme.colorScheme.primary
+                    Complaint.STATUS_IN_PROGRESS -> onWarnContainer
+                    else -> MaterialTheme.colorScheme.error
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.fillMaxHeight()
                     ) {
-                        ComplaintStatusChip(status = entry.status)
-                        Text(
-                            text = ComplaintFormatters.formatTimestamp(entry.timestamp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
                         )
+                        if (index < entries.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .weight(1f)
+                                    .padding(vertical = 4.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant)
+                            )
+                        }
                     }
-                    if (!entry.note.isNullOrBlank()) {
-                        Text(
-                            text = entry.note.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    if (!entry.updatedByName.isNullOrBlank()) {
-                        Text(
-                            text = "By ${entry.updatedByName}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (index < entries.lastIndex) {
-                        HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(bottom = if (index < entries.lastIndex) 12.dp else 0.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ComplaintStatusChip(status = entry.status)
+                            Text(
+                                text = ComplaintFormatters.formatTimestamp(entry.timestamp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (!entry.note.isNullOrBlank()) {
+                            Text(
+                                text = entry.note.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        if (!entry.updatedByName.isNullOrBlank()) {
+                            Text(
+                                text = "By ${entry.updatedByName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }

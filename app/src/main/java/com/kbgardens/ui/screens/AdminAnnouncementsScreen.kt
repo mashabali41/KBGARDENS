@@ -1,6 +1,8 @@
 package com.kbgardens.ui.screens
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -55,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kbgardens.data.model.Announcement
@@ -76,19 +80,30 @@ internal fun AnnouncementCard(
     val (warnContainer, onWarnContainer, warnAccent) = warningColors()
 
     val cardColor = when {
-        isUrgent -> warnContainer.copy(alpha = 0.55f)
-        isImportant -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f)
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        isUrgent -> warnContainer.copy(alpha = 0.45f)
+        isImportant -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
+        else -> MaterialTheme.colorScheme.surface
     }
+    val border = when {
+        isUrgent -> BorderStroke(1.5.dp, warnAccent)
+        isImportant -> BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+    val iconAccent = if (isUrgent) onWarnContainer else MaterialTheme.colorScheme.primary
+    var expanded by remember { mutableStateOf(false) }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
         colors = CardDefaults.cardColors(containerColor = cardColor),
-        border = if (isUrgent) BorderStroke(1.5.dp, warnAccent) else null
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = border
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable { expanded = !expanded }
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -99,19 +114,29 @@ internal fun AnnouncementCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = if (isUrgent) Icons.Default.Warning else Icons.Default.Campaign,
-                        contentDescription = null,
-                        tint = if (isUrgent) onWarnContainer else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = iconAccent.copy(alpha = 0.14f),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isUrgent) Icons.Default.Warning else Icons.Default.Campaign,
+                                contentDescription = null,
+                                tint = iconAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = announcement.title.orEmpty(),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = if (expanded) Int.MAX_VALUE else 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -121,7 +146,9 @@ internal fun AnnouncementCard(
             Text(
                 text = announcement.body.orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = if (expanded) Int.MAX_VALUE else 3,
+                overflow = TextOverflow.Ellipsis
             )
 
             Row(

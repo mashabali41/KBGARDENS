@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +29,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.LightMode
@@ -33,6 +38,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -277,7 +283,7 @@ internal fun KbErrorState(
 }
 
 /**
- * TopAppBar action buttons for instant Language (EN/UR RTL) and Light/Dark theme switching.
+ * Compact TopAppBar pill action for Language (EN/UR RTL) and Light/Dark appearance settings.
  */
 @Composable
 internal fun LanguageAndThemeTopActions(
@@ -287,30 +293,39 @@ internal fun LanguageAndThemeTopActions(
     onToggleTheme: () -> Unit,
     onOpenSettingsDialog: () -> Unit
 ) {
-    IconButton(onClick = onToggleLanguage) {
-        Icon(
-            imageVector = Icons.Default.Translate,
-            contentDescription = kbString(R.string.cd_toggle_language)
-        )
-    }
-    IconButton(onClick = onToggleTheme) {
-        Icon(
-            imageVector = if (isCurrentlyDark) Icons.Default.LightMode else Icons.Default.DarkMode,
-            contentDescription = kbString(R.string.cd_toggle_theme)
-        )
-    }
-    TextButton(
+    Surface(
         onClick = onOpenSettingsDialog,
-        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+        shape = RoundedCornerShape(50),
+        color = Color.White.copy(alpha = 0.16f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+        modifier = Modifier
+            .padding(end = 2.dp)
+            .defaultMinSize(minHeight = 36.dp)
+            .semantics {
+                contentDescription = "${preferences.language.displayName} / Theme"
+            }
     ) {
-        Text(
-            text = if (preferences.language == AppLanguage.URDU) "اردو" else "EN",
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onPrimary
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = if (isCurrentlyDark) Icons.Default.DarkMode else Icons.Default.LightMode,
+                contentDescription = null,
+                tint = KbCream,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = if (preferences.language == AppLanguage.URDU) "اردو" else "EN",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = Color.White
+            )
+        }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AppearanceAndLanguageDialog(
     preferences: AppPreferencesState,
@@ -320,26 +335,42 @@ internal fun AppearanceAndLanguageDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Default.Translate,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
         title = { Text(kbString(R.string.appearance_language_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
                     text = kbString(R.string.language_label),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FilterChip(
                         selected = preferences.language == AppLanguage.ENGLISH,
                         onClick = { onSelectLanguage(AppLanguage.ENGLISH) },
+                        leadingIcon = if (preferences.language == AppLanguage.ENGLISH) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
                         label = { Text(kbString(R.string.language_english)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                     )
                     FilterChip(
                         selected = preferences.language == AppLanguage.URDU,
                         onClick = { onSelectLanguage(AppLanguage.URDU) },
+                        leadingIcon = if (preferences.language == AppLanguage.URDU) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
                         label = { Text(kbString(R.string.language_urdu)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                     )
                 }
 
@@ -347,37 +378,87 @@ internal fun AppearanceAndLanguageDialog(
 
                 Text(
                     text = kbString(R.string.theme_label),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.primary
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FilterChip(
                         selected = preferences.themeMode == AppThemeMode.SYSTEM,
                         onClick = { onSelectThemeMode(AppThemeMode.SYSTEM) },
+                        leadingIcon = if (preferences.themeMode == AppThemeMode.SYSTEM) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
                         label = { Text(kbString(R.string.theme_system)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                     )
                     FilterChip(
                         selected = preferences.themeMode == AppThemeMode.LIGHT,
                         onClick = { onSelectThemeMode(AppThemeMode.LIGHT) },
+                        leadingIcon = {
+                            Icon(Icons.Default.LightMode, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
                         label = { Text(kbString(R.string.theme_light)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                     )
                     FilterChip(
                         selected = preferences.themeMode == AppThemeMode.DARK,
                         onClick = { onSelectThemeMode(AppThemeMode.DARK) },
+                        leadingIcon = {
+                            Icon(Icons.Default.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
                         label = { Text(kbString(R.string.theme_dark)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
                     )
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                modifier = Modifier.defaultMinSize(minHeight = 44.dp)
             ) {
                 Text(kbString(R.string.done))
+            }
+        }
+    )
+}
+
+/**
+ * Confirmation dialog before signing out so accidental TopAppBar taps never end a session.
+ */
+@Composable
+internal fun ConfirmSignOutDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.Logout,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
+        },
+        title = { Text(kbString(R.string.sign_out_confirm_title)) },
+        text = { Text(kbString(R.string.sign_out_confirm_body)) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError
+                )
+            ) {
+                Text(kbString(R.string.cd_sign_out))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(kbString(R.string.cancel))
             }
         }
     )
@@ -405,28 +486,47 @@ internal fun KbHeroHeaderCard(
                 .fillMaxWidth()
                 .background(
                     Brush.linearGradient(
-                        colors = listOf(KbDeepGreenDark, KbDeepGreen, KbLeafGreen.copy(alpha = 0.9f))
+                        colors = listOf(KbDeepGreenDark, KbDeepGreen, KbLeafGreen.copy(alpha = 0.92f))
                     )
                 )
-                .padding(18.dp)
         ) {
+            // Subtle architectural circles for depth
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 32.dp, y = (-28).dp)
+                    .size(120.dp)
+                    .clip(CircleShape)
+                    .background(KbGold.copy(alpha = 0.09f))
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = (-18).dp, y = 36.dp)
+                    .size(84.dp)
+                    .clip(CircleShape)
+                    .background(KbCream.copy(alpha = 0.07f))
+            )
+
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     shape = CircleShape,
                     color = KbGold.copy(alpha = 0.2f),
-                    border = BorderStroke(1.5.dp, KbGold.copy(alpha = 0.7f)),
-                    modifier = Modifier.size(52.dp)
+                    border = BorderStroke(1.5.dp, KbGold.copy(alpha = 0.72f)),
+                    modifier = Modifier.size(54.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = icon,
                             contentDescription = null,
                             tint = KbCream,
-                            modifier = Modifier.size(26.dp)
+                            modifier = Modifier.size(27.dp)
                         )
                     }
                 }
@@ -445,7 +545,7 @@ internal fun KbHeroHeaderCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
-                        color = KbCream.copy(alpha = 0.9f),
+                        color = KbCream.copy(alpha = 0.92f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -485,7 +585,7 @@ internal fun KbQuickActionTile(
 ) {
     Card(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 118.dp),
+        modifier = modifier.heightIn(min = 122.dp),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
@@ -507,7 +607,7 @@ internal fun KbQuickActionTile(
                 Surface(
                     shape = CircleShape,
                     color = accentColor.copy(alpha = 0.14f),
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -534,7 +634,7 @@ internal fun KbQuickActionTile(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),

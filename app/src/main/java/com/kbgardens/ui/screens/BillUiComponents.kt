@@ -2,7 +2,6 @@ package com.kbgardens.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.kbgardens.data.model.Bill
 import com.kbgardens.ui.bills.BillAnomalyAlert
 import com.kbgardens.ui.bills.BillFormatters
+import com.kbgardens.ui.settings.LocalIsDarkTheme
 import com.kbgardens.ui.theme.OnWarningContainerDark
 import com.kbgardens.ui.theme.OnWarningContainerLight
 import com.kbgardens.ui.theme.WarningAccentDark
@@ -62,7 +63,7 @@ import com.kbgardens.ui.theme.WarningContainerLight
 
 @Composable
 internal fun warningColors(): Triple<Color, Color, Color> {
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalIsDarkTheme.current
     return if (isDark) {
         Triple(WarningContainerDark, OnWarningContainerDark, WarningAccentDark)
     } else {
@@ -179,18 +180,23 @@ internal fun BillSummaryCard(
     val (warnContainer, onWarnContainer, warnAccent) = warningColors()
 
     val containerColor = if (isOverdue) {
-        warnContainer.copy(alpha = 0.55f)
+        warnContainer.copy(alpha = 0.42f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        MaterialTheme.colorScheme.surface
     }
-    val border = if (isOverdue) BorderStroke(1.5.dp, warnAccent) else null
+    val border = if (isOverdue) {
+        BorderStroke(1.5.dp, warnAccent)
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+    val iconAccent = if (isOverdue) onWarnContainer else MaterialTheme.colorScheme.primary
 
     val cardContent: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -199,15 +205,23 @@ internal fun BillSummaryCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = utilityIcon(bill.utilityType),
-                        contentDescription = null,
-                        tint = if (isOverdue) onWarnContainer else MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = iconAccent.copy(alpha = 0.14f),
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = utilityIcon(bill.utilityType),
+                                contentDescription = null,
+                                tint = iconAccent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                     Column {
                         Text(
                             text = BillFormatters.utilityDisplayName(bill.utilityType),
@@ -287,6 +301,7 @@ internal fun BillSummaryCard(
             onClick = onClick,
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             border = border
         ) {
             cardContent()
@@ -295,6 +310,7 @@ internal fun BillSummaryCard(
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             border = border
         ) {
             cardContent()

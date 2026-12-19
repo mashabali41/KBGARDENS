@@ -305,8 +305,13 @@ internal fun PaymentSummaryCard(
     val isNegative = payment.status == Payment.STATUS_REJECTED || payment.status == Payment.STATUS_FAILED
     val containerColor = when {
         isNegative -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
-        isSettled -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+        isSettled -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val borderStroke = when {
+        isNegative -> BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f))
+        isSettled -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
 
     val content: @Composable () -> Unit = {
@@ -485,14 +490,18 @@ internal fun PaymentSummaryCard(
         Card(
             onClick = onClick,
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = containerColor)
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            border = borderStroke
         ) {
             content()
         }
     } else {
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = containerColor)
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            border = borderStroke
         ) {
             content()
         }

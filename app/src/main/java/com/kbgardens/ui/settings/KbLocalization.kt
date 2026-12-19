@@ -18,6 +18,7 @@ import java.util.Locale
 
 val LocalKbResources = staticCompositionLocalOf<Resources?> { null }
 val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ENGLISH }
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
 
 fun createLocalizedResources(context: Context, language: AppLanguage): Resources {
     val locale = Locale.forLanguageTag(language.code)
@@ -64,6 +65,7 @@ fun ProvideKbLocalizationAndTheme(
     CompositionLocalProvider(
         LocalKbResources provides localizedResources,
         LocalAppLanguage provides preferences.language,
+        LocalIsDarkTheme provides darkTheme,
         LocalLayoutDirection provides layoutDirection
     ) {
         KbGardensTheme(darkTheme = darkTheme, content = content)

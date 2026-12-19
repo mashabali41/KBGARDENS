@@ -35,6 +35,9 @@
     <string name="cd_toggle_language">Switch language between English and Urdu</string>
     <string name="cd_toggle_theme">Switch light or dark theme</string>
     <string name="cd_sign_out">Sign Out</string>
+    <string name="sign_out_confirm_title">Sign Out?</string>
+    <string name="sign_out_confirm_body">Are you sure you want to sign out of your KB Gardens account?</string>
+    <string name="cancel">Cancel</string>
     <string name="cd_back">Navigate back</string>
 
     <!-- Resident Dashboard & Bills -->
@@ -43,6 +46,11 @@
     <string name="overdue">Overdue</string>
     <string name="next_due_date">Next Due Date</string>
     <string name="no_unpaid_bills">No unpaid bills</string>
+    <string name="all_caught_up">All caught up</string>
+    <string name="quick_services">Quick Services</string>
+    <string name="view_bills">View Bills</string>
+    <string name="receipts_short">Receipts</string>
+    <string name="pay_next_bill">Pay Next Bill</string>
     <string name="view_all_bills">View All Utility Bills</string>
     <string name="payment_history_receipts">Payment History &amp; Receipts</string>
     <string name="upcoming_overdue_bills">Upcoming &amp; Overdue Bills</string>

@@ -35,6 +35,9 @@
     <string name="cd_toggle_language">انگریزی اور اردو کے درمیان زبان تبدیل کریں</string>
     <string name="cd_toggle_theme">لائٹ یا ڈارک تھیم تبدیل کریں</string>
     <string name="cd_sign_out">سائن آؤٹ</string>
+    <string name="sign_out_confirm_title">سائن آؤٹ کریں؟</string>
+    <string name="sign_out_confirm_body">کیا آپ واقعی اپنے کے بی گارڈنز اکاؤنٹ سے سائن آؤٹ کرنا چاہتے ہیں؟</string>
+    <string name="cancel">منسوخ کریں</string>
     <string name="cd_back">واپس جائیں</string>
 
     <!-- Resident Dashboard & Bills -->
@@ -43,6 +46,11 @@
     <string name="overdue">تاخیر شدہ</string>
     <string name="next_due_date">اگلی آخری تاریخ</string>
     <string name="no_unpaid_bills">کوئی غیر ادا شدہ بل نہیں</string>
+    <string name="all_caught_up">تمام بل ادا شدہ</string>
+    <string name="quick_services">فوری خدمات</string>
+    <string name="view_bills">بلز دیکھیں</string>
+    <string name="receipts_short">رسیدیں</string>
+    <string name="pay_next_bill">اگلا بل ادا کریں</string>
     <string name="view_all_bills">تمام یوٹیلیٹی بلز دیکھیں</string>
     <string name="payment_history_receipts">ادائیگی کی تاریخ اور رسیدیں</string>
     <string name="upcoming_overdue_bills">آنے والے اور تاخیر شدہ بلز</string>
