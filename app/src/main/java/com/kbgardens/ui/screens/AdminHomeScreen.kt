@@ -1,8 +1,8 @@
 package com.kbgardens.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -35,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -46,11 +48,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kbgardens.R
 import com.kbgardens.data.model.User
 import com.kbgardens.ui.settings.AppPreferencesState
 import com.kbgardens.ui.settings.AppPreferencesViewModel
+import com.kbgardens.ui.settings.LocalIsDarkTheme
 import com.kbgardens.ui.settings.kbString
 
 /**
@@ -76,11 +80,9 @@ fun AdminHomeScreen(
     onSeedPlots: () -> Unit,
     onSignOut: () -> Unit
 ) {
-    val isCurrentlyDark = AppPreferencesViewModel.resolveDarkTheme(
-        themeMode = preferences.themeMode,
-        isSystemDark = isSystemInDarkTheme()
-    )
+    val isCurrentlyDark = LocalIsDarkTheme.current
     var showAppearanceDialog by remember { mutableStateOf(false) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
 
     if (showAppearanceDialog) {
         AppearanceAndLanguageDialog(
@@ -91,10 +93,26 @@ fun AdminHomeScreen(
         )
     }
 
+    if (showSignOutDialog) {
+        ConfirmSignOutDialog(
+            onConfirm = {
+                showSignOutDialog = false
+                onSignOut()
+            },
+            onDismiss = { showSignOutDialog = false }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(kbString(R.string.admin_portal_title)) },
+                title = {
+                    Text(
+                        text = kbString(R.string.admin_portal_title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 actions = {
                     NotificationBellTopAction(
                         unreadCount = unreadNotificationsCount,
@@ -107,7 +125,7 @@ fun AdminHomeScreen(
                         onToggleTheme = { appPreferencesViewModel.toggleDarkMode(isCurrentlyDark) },
                         onOpenSettingsDialog = { showAppearanceDialog = true }
                     )
-                    IconButton(onClick = onSignOut) {
+                    IconButton(onClick = { showSignOutDialog = true }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Logout,
                             contentDescription = kbString(R.string.cd_sign_out)
@@ -225,11 +243,20 @@ fun AdminHomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Map,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Map,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
                         Text(
                             text = "Interactive Society Map",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),

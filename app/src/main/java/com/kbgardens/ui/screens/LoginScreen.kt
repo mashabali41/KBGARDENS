@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -93,15 +96,17 @@ fun LoginScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
+                .imePadding()
         ) {
-            // Subtle architectural emerald top header band
+            // Curved emerald architectural header band
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(230.dp)
+                    .height(272.dp)
+                    .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(KbDeepGreenDark, KbDeepGreen, MaterialTheme.colorScheme.background)
+                            colors = listOf(KbDeepGreenDark, KbDeepGreen, KbLeafGreen.copy(alpha = 0.9f))
                         )
                     )
             )
@@ -116,20 +121,20 @@ fun LoginScreen(
             ) {
                 Surface(
                     shape = MaterialTheme.shapes.extraLarge,
-                    color = Color.White.copy(alpha = 0.14f),
-                    border = BorderStroke(1.5.dp, KbGold.copy(alpha = 0.7f)),
-                    modifier = Modifier.size(104.dp)
+                    color = Color.White.copy(alpha = 0.16f),
+                    border = BorderStroke(1.5.dp, KbGold.copy(alpha = 0.78f)),
+                    modifier = Modifier.size(96.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_kb_gardens_logo),
                             contentDescription = stringResource(id = R.string.logo_content_description),
-                            modifier = Modifier.size(84.dp)
+                            modifier = Modifier.size(76.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     text = stringResource(id = R.string.app_name),
@@ -137,27 +142,27 @@ fun LoginScreen(
                         fontWeight = FontWeight.ExtraBold,
                         letterSpacing = 1.5.sp
                     ),
-                    color = MaterialTheme.colorScheme.primary
+                    color = Color.White
                 )
 
                 Text(
                     text = stringResource(id = R.string.society_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = KbCream.copy(alpha = 0.92f)
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                    border = BorderStroke(1.dp, KbGold.copy(alpha = 0.55f))
+                    color = KbGold.copy(alpha = 0.22f),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, KbGold.copy(alpha = 0.65f))
                 ) {
                     Text(
                         text = "Near DHA Phase 6 • Islamabad",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        color = KbCream,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                     )
                 }
 

@@ -1,8 +1,8 @@
 package com.kbgardens.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,28 +13,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -46,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kbgardens.R
@@ -57,6 +62,7 @@ import com.kbgardens.ui.bills.ResidentBillsViewModel
 import com.kbgardens.ui.complaints.ResidentComplaintsViewModel
 import com.kbgardens.ui.settings.AppPreferencesState
 import com.kbgardens.ui.settings.AppPreferencesViewModel
+import com.kbgardens.ui.settings.LocalIsDarkTheme
 import com.kbgardens.ui.settings.kbString
 
 /**
@@ -74,6 +80,7 @@ fun ResidentHomeScreen(
     announcementsViewModel: AnnouncementsViewModel,
     onOpenBills: () -> Unit,
     onOpenBillDetail: (String) -> Unit,
+    onPayBill: (String) -> Unit = {},
     onOpenPaymentHistory: () -> Unit,
     onOpenSocietyMap: () -> Unit,
     onOpenComplaints: () -> Unit,
@@ -90,11 +97,9 @@ fun ResidentHomeScreen(
     }
     val summary = billsUiState.summary
     val (warnContainer, onWarnContainer, _) = warningColors()
-    val isCurrentlyDark = AppPreferencesViewModel.resolveDarkTheme(
-        themeMode = preferences.themeMode,
-        isSystemDark = isSystemInDarkTheme()
-    )
+    val isCurrentlyDark = LocalIsDarkTheme.current
     var showAppearanceDialog by remember { mutableStateOf(false) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
 
     if (showAppearanceDialog) {
         AppearanceAndLanguageDialog(
@@ -105,10 +110,26 @@ fun ResidentHomeScreen(
         )
     }
 
+    if (showSignOutDialog) {
+        ConfirmSignOutDialog(
+            onConfirm = {
+                showSignOutDialog = false
+                onSignOut()
+            },
+            onDismiss = { showSignOutDialog = false }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(kbString(R.string.resident_portal_title)) },
+                title = {
+                    Text(
+                        text = kbString(R.string.resident_portal_title),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 actions = {
                     NotificationBellTopAction(
                         unreadCount = unreadNotificationsCount,
@@ -121,7 +142,7 @@ fun ResidentHomeScreen(
                         onToggleTheme = { appPreferencesViewModel.toggleDarkMode(isCurrentlyDark) },
                         onOpenSettingsDialog = { showAppearanceDialog = true }
                     )
-                    IconButton(onClick = onSignOut) {
+                    IconButton(onClick = { showSignOutDialog = true }) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Logout,
                             contentDescription = kbString(R.string.cd_sign_out)
@@ -193,7 +214,7 @@ fun ResidentHomeScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "Billing Summary",
+                                text = kbString(R.string.billing_summary),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -203,6 +224,63 @@ fun ResidentHomeScreen(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp
                             )
+                        } else if (summary.totalDuePkr <= 0.0) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = kbString(R.string.all_caught_up),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = kbString(R.string.total_due),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                )
+                                Text(
+                                    text = BillFormatters.formatPkr(summary.totalDuePkr),
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (billsUiState.unpaidBills.isNotEmpty()) {
+                                Text(
+                                    text = "${billsUiState.unpaidBills.size} unpaid",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
                         }
                     }
 
@@ -211,14 +289,7 @@ fun ResidentHomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         DashboardMetricTile(
-                            label = "Total Due",
-                            value = BillFormatters.formatPkr(summary.totalDuePkr),
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                            contentColor = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        DashboardMetricTile(
-                            label = "Overdue",
+                            label = kbString(R.string.overdue),
                             value = "${summary.overdueCount} bill(s)",
                             containerColor = if (summary.overdueCount > 0) {
                                 warnContainer
@@ -232,16 +303,15 @@ fun ResidentHomeScreen(
                             },
                             modifier = Modifier.weight(1f)
                         )
+                        DashboardMetricTile(
+                            label = kbString(R.string.next_due_date),
+                            value = summary.nextDueDateMillis?.let { BillFormatters.formatDateUtc(it) }
+                                ?: kbString(R.string.no_unpaid_bills),
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
-
-                    DashboardMetricTile(
-                        label = "Next Due Date",
-                        value = summary.nextDueDateMillis?.let { BillFormatters.formatDateUtc(it) }
-                            ?: "No unpaid bills",
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth()
-                    )
 
                     if (summary.pendingTotalPkr > 0.0) {
                         Text(
@@ -256,23 +326,52 @@ fun ResidentHomeScreen(
                         BillAnomalyBanner(alert = firstAlert)
                     }
 
+                    val nextPayableBillId = billsUiState.unpaidBills.firstOrNull()?.id
+                    if (nextPayableBillId != null) {
+                        Button(
+                            onClick = { onPayBill(nextPayableBillId) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Payment,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(kbString(R.string.pay_next_bill))
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            onClick = onOpenBills,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                        ) {
-                            Text("View Bills")
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        if (nextPayableBillId == null) {
+                            Button(
+                                onClick = onOpenBills,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(kbString(R.string.view_bills))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onOpenBills,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(kbString(R.string.view_bills))
+                            }
                         }
                         OutlinedButton(
                             onClick = onOpenPaymentHistory,
@@ -286,14 +385,14 @@ fun ResidentHomeScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Receipts")
+                            Text(kbString(R.string.receipts_short))
                         }
                     }
                 }
             }
 
             // 2x2 Quick Services Grid
-            KbSectionHeader(title = "Quick Services")
+            KbSectionHeader(title = kbString(R.string.quick_services))
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -352,8 +451,8 @@ fun ResidentHomeScreen(
 
             if (billsUiState.unpaidBills.isNotEmpty()) {
                 KbSectionHeader(
-                    title = "Upcoming & Overdue Bills",
-                    actionLabel = "See all",
+                    title = kbString(R.string.upcoming_overdue_bills),
+                    actionLabel = kbString(R.string.see_all),
                     onAction = onOpenBills
                 )
 

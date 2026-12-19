@@ -2,6 +2,8 @@ package com.kbgardens.ui.screens
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -368,14 +370,23 @@ fun InvestScreen(
                                 // Resident Questionnaire & Recommender
                                 if (!uiState.isAdmin) {
                                     item(key = "questionnaire_card") {
+                                        var isQuestionnaireExpanded by rememberSaveable { mutableStateOf(true) }
                                         InvestmentQuestionnaireCard(
                                             questionnaire = uiState.questionnaire,
+                                            isExpanded = isQuestionnaireExpanded || !uiState.questionnaire.isApplied,
+                                            onToggleExpanded = { isQuestionnaireExpanded = !isQuestionnaireExpanded },
                                             onBudgetChanged = investViewModel::onBudgetChanged,
                                             onGoalSelected = investViewModel::onGoalSelected,
                                             onTimelineChanged = investViewModel::onTimelineChanged,
                                             onPropertyTypeFilterSelected = investViewModel::onPropertyTypeFilterSelected,
-                                            onApply = investViewModel::applyQuestionnaire,
-                                            onReset = investViewModel::resetQuestionnaire
+                                            onApply = {
+                                                investViewModel.applyQuestionnaire()
+                                                isQuestionnaireExpanded = false
+                                            },
+                                            onReset = {
+                                                investViewModel.resetQuestionnaire()
+                                                isQuestionnaireExpanded = true
+                                            }
                                         )
                                     }
 
@@ -571,6 +582,8 @@ private fun NotFinancialAdviceBanner() {
 @Composable
 private fun InvestmentQuestionnaireCard(
     questionnaire: QuestionnaireFormState,
+    isExpanded: Boolean,
+    onToggleExpanded: () -> Unit,
     onBudgetChanged: (String) -> Unit,
     onGoalSelected: (String) -> Unit,
     onTimelineChanged: (String) -> Unit,
@@ -579,110 +592,156 @@ private fun InvestmentQuestionnaireCard(
     onReset: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-        )
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = kbString(R.string.investment_planner_title),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = kbString(R.string.investment_planner_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            OutlinedTextField(
-                value = questionnaire.budgetText,
-                onValueChange = onBudgetChanged,
-                label = { Text("Maximum Budget (PKR, optional)") },
-                placeholder = { Text("e.g. 6000000") },
-                isError = questionnaire.budgetError != null,
-                supportingText = questionnaire.budgetError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OutlinedTextField(
-                value = questionnaire.timelineText,
-                onValueChange = onTimelineChanged,
-                label = { Text("Timeline (Years)") },
-                placeholder = { Text("e.g. 3") },
-                isError = questionnaire.timelineError != null,
-                supportingText = questionnaire.timelineError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Text(
-                text = "Goal",
-                style = MaterialTheme.typography.labelLarge
-            )
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                InvestViewModel.PURPOSES.forEach { goal ->
-                    FilterChip(
-                        selected = questionnaire.goal == goal,
-                        onClick = { onGoalSelected(goal) },
-                        label = { Text(InvestmentRecommender.goalLabel(goal)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    )
-                }
-            }
-
-            Text(
-                text = "Property Type",
-                style = MaterialTheme.typography.labelLarge
-            )
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = questionnaire.propertyTypeFilter == null,
-                    onClick = { onPropertyTypeFilterSelected(null) },
-                    label = { Text("All Types") },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                )
-                InvestViewModel.PROPERTY_TYPES.forEach { type ->
-                    FilterChip(
-                        selected = questionnaire.propertyTypeFilter == type,
-                        onClick = { onPropertyTypeFilterSelected(type) },
-                        label = { Text(InvestmentRecommender.propertyTypeLabel(type)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    )
-                }
-            }
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
-                    onClick = onApply,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Text("Find Matches")
-                }
+                Text(
+                    text = kbString(R.string.investment_planner_title),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
                 if (questionnaire.isApplied) {
-                    OutlinedButton(
-                        onClick = onReset,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    ) {
+                    TextButton(onClick = onToggleExpanded) {
+                        Text(if (isExpanded) "Hide" else "Edit Filters")
+                    }
+                }
+            }
+
+            if (questionnaire.isApplied && !isExpanded) {
+                val summaryParts = buildList {
+                    add(InvestmentRecommender.goalLabel(questionnaire.goal))
+                    questionnaire.budgetText.trim().takeIf { it.isNotBlank() }?.let {
+                        add("Max PKR $it")
+                    }
+                    questionnaire.timelineText.trim().takeIf { it.isNotBlank() }?.let {
+                        add("$it yr(s)")
+                    }
+                    questionnaire.propertyTypeFilter?.let {
+                        add(InvestmentRecommender.propertyTypeLabel(it))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = summaryParts.joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onReset) {
                         Text("Reset")
+                    }
+                }
+            } else {
+                Text(
+                    text = kbString(R.string.investment_planner_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                OutlinedTextField(
+                    value = questionnaire.budgetText,
+                    onValueChange = onBudgetChanged,
+                    label = { Text("Maximum Budget (PKR, optional)") },
+                    placeholder = { Text("e.g. 6000000") },
+                    isError = questionnaire.budgetError != null,
+                    supportingText = questionnaire.budgetError?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = questionnaire.timelineText,
+                    onValueChange = onTimelineChanged,
+                    label = { Text("Timeline (Years)") },
+                    placeholder = { Text("e.g. 3") },
+                    isError = questionnaire.timelineError != null,
+                    supportingText = questionnaire.timelineError?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Text(
+                    text = "Goal",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    InvestViewModel.PURPOSES.forEach { goal ->
+                        FilterChip(
+                            selected = questionnaire.goal == goal,
+                            onClick = { onGoalSelected(goal) },
+                            label = { Text(InvestmentRecommender.goalLabel(goal)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Property Type",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = questionnaire.propertyTypeFilter == null,
+                        onClick = { onPropertyTypeFilterSelected(null) },
+                        label = { Text("All Types") },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    )
+                    InvestViewModel.PROPERTY_TYPES.forEach { type ->
+                        FilterChip(
+                            selected = questionnaire.propertyTypeFilter == type,
+                            onClick = { onPropertyTypeFilterSelected(type) },
+                            label = { Text(InvestmentRecommender.propertyTypeLabel(type)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onApply,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                    ) {
+                        Text("Find Matches")
+                    }
+                    if (questionnaire.isApplied) {
+                        OutlinedButton(
+                            onClick = onReset,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        ) {
+                            Text("Reset")
+                        }
                     }
                 }
             }
@@ -706,8 +765,10 @@ private fun ListingCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        )
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier
@@ -1401,8 +1462,10 @@ private fun MasterPlanPreviewCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        )
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(
             modifier = Modifier

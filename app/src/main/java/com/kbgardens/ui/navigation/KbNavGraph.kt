@@ -8,6 +8,9 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
@@ -17,6 +20,8 @@ import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.ReportProblem
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +49,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.kbgardens.R
+import com.kbgardens.data.model.Complaint
 import com.kbgardens.data.model.User
 import com.kbgardens.notifications.KbNotificationHelper
 import com.kbgardens.notifications.KbNotificationTargetType
@@ -116,7 +122,8 @@ object KbRoutes {
 private data class BottomNavTab(
     val route: String,
     @param:StringRes val labelRes: Int,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val badgeCount: Int = 0
 )
 
 /**
@@ -298,6 +305,10 @@ fun KbNavGraph(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
 
+    val openComplaintsCount = residentComplaintsState.allComplaints.count {
+        it.status != Complaint.STATUS_RESOLVED
+    }
+
     val bottomTabs = if (isAdmin) {
         listOf(
             BottomNavTab(KbRoutes.ADMIN_HOME, R.string.nav_home, Icons.Default.Home),
@@ -309,8 +320,18 @@ fun KbNavGraph(
     } else {
         listOf(
             BottomNavTab(KbRoutes.RESIDENT_HOME, R.string.nav_home, Icons.Default.Home),
-            BottomNavTab(KbRoutes.RESIDENT_BILLS, R.string.nav_bills, Icons.AutoMirrored.Filled.ReceiptLong),
-            BottomNavTab(KbRoutes.RESIDENT_COMPLAINTS, R.string.nav_complaints, Icons.Default.ReportProblem),
+            BottomNavTab(
+                route = KbRoutes.RESIDENT_BILLS,
+                labelRes = R.string.nav_bills,
+                icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                badgeCount = residentBillsState.unpaidBills.size
+            ),
+            BottomNavTab(
+                route = KbRoutes.RESIDENT_COMPLAINTS,
+                labelRes = R.string.nav_complaints,
+                icon = Icons.Default.ReportProblem,
+                badgeCount = openComplaintsCount
+            ),
             BottomNavTab(KbRoutes.SOCIETY_MAP, R.string.nav_map, Icons.Default.Map),
             BottomNavTab(KbRoutes.INVEST, R.string.nav_invest, Icons.AutoMirrored.Filled.TrendingUp)
         )
@@ -368,10 +389,20 @@ fun KbNavGraph(
                                     indicatorColor = MaterialTheme.colorScheme.primaryContainer
                                 ),
                                 icon = {
-                                    Icon(
-                                        imageVector = tab.icon,
-                                        contentDescription = label
-                                    )
+                                    BadgedBox(
+                                        badge = {
+                                            if (tab.badgeCount > 0) {
+                                                Badge {
+                                                    Text(if (tab.badgeCount > 99) "99+" else tab.badgeCount.toString())
+                                                }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = tab.icon,
+                                            contentDescription = label
+                                        )
+                                    }
                                 },
                                 label = {
                                     Text(
@@ -390,6 +421,10 @@ fun KbNavGraph(
         NavHost(
             navController = navController,
             startDestination = KbRoutes.SPLASH,
+            enterTransition = { fadeIn(animationSpec = tween(180)) },
+            exitTransition = { fadeOut(animationSpec = tween(180)) },
+            popEnterTransition = { fadeIn(animationSpec = tween(180)) },
+            popExitTransition = { fadeOut(animationSpec = tween(180)) },
             modifier = Modifier.padding(bottom = outerPadding.calculateBottomPadding())
         ) {
             composable(KbRoutes.SPLASH) {
@@ -431,6 +466,9 @@ fun KbNavGraph(
                     },
                     onOpenBillDetail = { billId ->
                         navController.navigate(KbRoutes.residentBillDetail(billId))
+                    },
+                    onPayBill = { billId ->
+                        navController.navigate(KbRoutes.residentPayBill(billId))
                     },
                     onOpenPaymentHistory = {
                         navController.navigate(KbRoutes.RESIDENT_PAYMENT_HISTORY)

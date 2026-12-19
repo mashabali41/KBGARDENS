@@ -293,6 +293,7 @@ internal fun LanguageAndThemeTopActions(
     onToggleTheme: () -> Unit,
     onOpenSettingsDialog: () -> Unit
 ) {
+    val appearanceCd = kbString(R.string.appearance_language_title)
     Surface(
         onClick = onOpenSettingsDialog,
         shape = RoundedCornerShape(50),
@@ -302,7 +303,7 @@ internal fun LanguageAndThemeTopActions(
             .padding(end = 2.dp)
             .defaultMinSize(minHeight = 36.dp)
             .semantics {
-                contentDescription = "${preferences.language.displayName} / Theme"
+                contentDescription = appearanceCd
             }
     ) {
         Row(

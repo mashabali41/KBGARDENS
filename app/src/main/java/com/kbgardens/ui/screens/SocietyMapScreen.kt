@@ -330,24 +330,6 @@ fun SocietyMapScreen(
                 }
             }
 
-            // Legend strip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LegendDot(color = KbDeepGreen, label = "Amenity")
-                LegendDot(color = KbGold, label = "For Sale")
-                if (!uiState.residentPlotId.isNullOrBlank()) {
-                    LegendDot(color = KbLeafGreen, label = "My Plot")
-                }
-                if (uiState.isAdmin) {
-                    LegendDot(color = Color(0xFF64748B), label = "Plot")
-                }
-            }
-
             when {
                 uiState.isLoading -> {
                     Box(
@@ -493,6 +475,32 @@ fun SocietyMapScreen(
                                         modifier = Modifier.offset { IntOffset(offsetX, offsetY) },
                                         onClick = { mapViewModel.selectAmenity(amenity) }
                                     )
+                                }
+                            }
+                        }
+
+                        // Floating translucent legend pill
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                            shape = MaterialTheme.shapes.small,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            shadowElevation = 2.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LegendDot(color = KbDeepGreen, label = "Amenity")
+                                LegendDot(color = KbGold, label = "For Sale")
+                                if (!uiState.residentPlotId.isNullOrBlank()) {
+                                    LegendDot(color = KbLeafGreen, label = "My Plot")
+                                }
+                                if (uiState.isAdmin) {
+                                    LegendDot(color = Color(0xFF64748B), label = "Plot")
                                 }
                             }
                         }

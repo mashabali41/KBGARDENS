@@ -1,6 +1,7 @@
 package com.kbgardens.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +24,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -168,6 +172,7 @@ fun AiAssistantScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .imePadding()
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
@@ -271,6 +276,7 @@ fun AiAssistantScreen(
 
             Surface(
                 tonalElevation = 3.dp,
+                shadowElevation = 4.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -284,27 +290,40 @@ fun AiAssistantScreen(
                         value = uiState.inputText,
                         onValueChange = aiAssistantViewModel::onInputChanged,
                         placeholder = { Text(kbString(R.string.ai_input_hint)) },
+                        shape = RoundedCornerShape(24.dp),
                         maxLines = 4,
                         enabled = !uiState.isSending,
                         modifier = Modifier.weight(1f)
                     )
                     val sendCd = kbString(R.string.ai_send)
-                    IconButton(
-                        onClick = { aiAssistantViewModel.sendMessage() },
-                        enabled = !uiState.isSending && uiState.inputText.isNotBlank(),
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = sendCd }
+                    val canSend = !uiState.isSending && uiState.inputText.isNotBlank()
+                    Surface(
+                        shape = CircleShape,
+                        color = if (canSend) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = sendCd,
-                            tint = if (uiState.inputText.isNotBlank() && !uiState.isSending) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
+                        IconButton(
+                            onClick = { aiAssistantViewModel.sendMessage() },
+                            enabled = canSend,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .semantics { contentDescription = sendCd }
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = sendCd,
+                                tint = if (canSend) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -456,15 +475,25 @@ private fun ChatMessageBubble(
     onFollowUpClick: (String) -> Unit
 ) {
     val alignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
+    val bubbleShape = if (message.isUser) {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp)
+    } else {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp)
+    }
     val containerColor = when {
         message.isUser -> MaterialTheme.colorScheme.primaryContainer
         message.isPrivacyRefusal -> MaterialTheme.colorScheme.errorContainer
-        else -> MaterialTheme.colorScheme.surfaceVariant
+        else -> MaterialTheme.colorScheme.surface
     }
     val textColor = when {
         message.isUser -> MaterialTheme.colorScheme.onPrimaryContainer
         message.isPrivacyRefusal -> MaterialTheme.colorScheme.onErrorContainer
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val bubbleBorder = when {
+        message.isUser -> null
+        message.isPrivacyRefusal -> BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
 
     Box(
@@ -477,7 +506,9 @@ private fun ChatMessageBubble(
         ) {
             Surface(
                 color = containerColor,
-                shape = MaterialTheme.shapes.medium,
+                shape = bubbleShape,
+                border = bubbleBorder,
+                shadowElevation = if (message.isUser) 0.dp else 1.dp,
                 modifier = Modifier.widthIn(max = 320.dp)
             ) {
                 Column(
