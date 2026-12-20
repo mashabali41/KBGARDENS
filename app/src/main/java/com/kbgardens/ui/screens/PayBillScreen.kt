@@ -688,7 +688,7 @@ private fun OnlineGatewayTabContent(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Tip: On Safepay Checkout, enter your email address below \"OR\" to pay with Debit/Credit Card. In Sandbox mode, the Google Pay button may fail with a GPAY_INIT RPC error.",
+                            text = "Note: Enter your email below \"OR\" on Safepay Checkout to pay by card. If Safepay Sandbox returns a GPAY_INIT or PAYER_AUTH_ENROLLMENT error, switch to the Manual Receipt tab until Safepay activates your merchant channel.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
