@@ -1,5 +1,6 @@
 package com.kbgardens.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -49,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -153,6 +156,10 @@ fun AdminComplaintsScreen(
                 .padding(innerPadding)
         ) {
             AdminComplaintFilterBar(
+                allCount = uiState.allComplaints.size,
+                statusCounts = ComplaintFormatters.STATUSES.associateWith { status ->
+                    uiState.allComplaints.count { it.status == status }
+                },
                 statusFilter = uiState.statusFilter,
                 categoryFilter = uiState.categoryFilter,
                 streetFilter = uiState.streetFilter,
@@ -218,6 +225,8 @@ fun AdminComplaintsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AdminComplaintFilterBar(
+    allCount: Int,
+    statusCounts: Map<String, Int>,
     statusFilter: String,
     categoryFilter: String,
     streetFilter: String,
@@ -227,6 +236,9 @@ private fun AdminComplaintFilterBar(
     onStreetSelected: (String) -> Unit
 ) {
     var streetExpanded by remember { mutableStateOf(false) }
+    var showAdvancedFilters by rememberSaveable { mutableStateOf(false) }
+    val activeExtraCount = (if (categoryFilter != AdminComplaintsUiState.FILTER_ALL) 1 else 0) +
+        (if (streetFilter != AdminComplaintsUiState.FILTER_ALL) 1 else 0)
 
     Column(
         modifier = Modifier
@@ -239,38 +251,42 @@ private fun AdminComplaintFilterBar(
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            FilterChip(
+                selected = showAdvancedFilters || activeExtraCount > 0,
+                onClick = { showAdvancedFilters = !showAdvancedFilters },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.FilterList,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = {
+                    Text(
+                        if (activeExtraCount > 0) "Filters ($activeExtraCount)" else "Filters"
+                    )
+                }
+            )
             listOf(AdminComplaintsUiState.FILTER_ALL)
                 .plus(ComplaintFormatters.STATUSES)
                 .forEach { status ->
+                    val count = if (status == AdminComplaintsUiState.FILTER_ALL) {
+                        allCount
+                    } else {
+                        statusCounts[status] ?: 0
+                    }
                     FilterChip(
                         selected = statusFilter == status,
                         onClick = { onStatusSelected(status) },
-                        label = { Text(if (status == AdminComplaintsUiState.FILTER_ALL) "All Status" else status) }
-                    )
-                }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(AdminComplaintsUiState.FILTER_ALL)
-                .plus(ComplaintFormatters.CATEGORIES)
-                .forEach { category ->
-                    FilterChip(
-                        selected = categoryFilter == category,
-                        onClick = { onCategorySelected(category) },
                         label = {
                             Text(
-                                if (category == AdminComplaintsUiState.FILTER_ALL) {
-                                    "All Categories"
+                                if (status == AdminComplaintsUiState.FILTER_ALL) {
+                                    "All ($count)"
                                 } else {
-                                    ComplaintFormatters.categoryDisplayName(category)
+                                    "$status ($count)"
                                 }
                             )
                         }
@@ -278,42 +294,86 @@ private fun AdminComplaintFilterBar(
                 }
         }
 
-        ExposedDropdownMenuBox(
-            expanded = streetExpanded,
-            onExpandedChange = { streetExpanded = !streetExpanded },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-        ) {
-            OutlinedTextField(
-                value = if (streetFilter == AdminComplaintsUiState.FILTER_ALL) "All Streets (St#1–St#11)" else streetFilter,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Street Filter") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = streetExpanded) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-            )
-            ExposedDropdownMenu(
-                expanded = streetExpanded,
-                onDismissRequest = { streetExpanded = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text("All Streets (St#1–St#11)") },
-                    onClick = {
-                        onStreetSelected(AdminComplaintsUiState.FILTER_ALL)
-                        streetExpanded = false
-                    }
-                )
-                streets.forEach { street ->
-                    DropdownMenuItem(
-                        text = { Text(street) },
-                        onClick = {
-                            onStreetSelected(street)
-                            streetExpanded = false
+        AnimatedVisibility(visible = showAdvancedFilters) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(AdminComplaintsUiState.FILTER_ALL)
+                        .plus(ComplaintFormatters.CATEGORIES)
+                        .forEach { category ->
+                            FilterChip(
+                                selected = categoryFilter == category,
+                                onClick = { onCategorySelected(category) },
+                                label = {
+                                    Text(
+                                        if (category == AdminComplaintsUiState.FILTER_ALL) {
+                                            "All Categories"
+                                        } else {
+                                            ComplaintFormatters.categoryDisplayName(category)
+                                        }
+                                    )
+                                }
+                            )
                         }
+                }
+
+                ExposedDropdownMenuBox(
+                    expanded = streetExpanded,
+                    onExpandedChange = { streetExpanded = !streetExpanded },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    OutlinedTextField(
+                        value = if (streetFilter == AdminComplaintsUiState.FILTER_ALL) "All Streets (St#1–St#11)" else streetFilter,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Street Filter") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = streetExpanded) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                     )
+                    ExposedDropdownMenu(
+                        expanded = streetExpanded,
+                        onDismissRequest = { streetExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All Streets (St#1–St#11)") },
+                            onClick = {
+                                onStreetSelected(AdminComplaintsUiState.FILTER_ALL)
+                                streetExpanded = false
+                            }
+                        )
+                        streets.forEach { street ->
+                            DropdownMenuItem(
+                                text = { Text(street) },
+                                onClick = {
+                                    onStreetSelected(street)
+                                    streetExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if (activeExtraCount > 0) {
+                    TextButton(
+                        onClick = {
+                            onCategorySelected(AdminComplaintsUiState.FILTER_ALL)
+                            onStreetSelected(AdminComplaintsUiState.FILTER_ALL)
+                        },
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .padding(end = 12.dp)
+                    ) {
+                        Text("Clear Category & Street Filters")
+                    }
                 }
             }
         }

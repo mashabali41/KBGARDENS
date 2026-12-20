@@ -1,5 +1,6 @@
 package com.kbgardens.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
@@ -252,6 +256,7 @@ fun AdminResidentsScreen(
                         }
                     }
                 },
+                shape = RoundedCornerShape(24.dp),
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -271,66 +276,32 @@ fun AdminResidentsScreen(
 
             when {
                 uiState.isLoading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
+                    ShimmerListPlaceholder(itemCount = 4, cardHeight = 148.dp)
                 }
                 uiState.loadError != null && uiState.allResidents.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                text = uiState.loadError.orEmpty(),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                            Button(onClick = residentsViewModel::loadResidentsAndPlots) {
-                                Text("Retry")
-                            }
-                        }
-                    }
+                    KbErrorState(
+                        message = uiState.loadError.orEmpty(),
+                        onRetry = residentsViewModel::loadResidentsAndPlots
+                    )
                 }
                 uiState.filteredResidents.isEmpty() -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = if (uiState.searchQuery.isBlank()) {
-                                    "No residents registered yet"
-                                } else {
-                                    "No residents match \"${uiState.searchQuery}\""
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (uiState.searchQuery.isBlank()) {
-                                    "Tap + to add a resident and assign their plot."
-                                } else {
-                                    "Try searching by resident name, street (e.g. St#1), or plot number."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    KbEmptyState(
+                        icon = Icons.Default.People,
+                        title = if (uiState.searchQuery.isBlank()) {
+                            "No residents registered yet"
+                        } else {
+                            "No residents match \"${uiState.searchQuery}\""
+                        },
+                        message = if (uiState.searchQuery.isBlank()) {
+                            "Tap + to add a resident and assign their plot."
+                        } else {
+                            "Try searching by resident name, street (e.g. St#1), or plot number."
+                        },
+                        actionLabel = if (uiState.searchQuery.isBlank()) "Add Resident" else null,
+                        onAction = if (uiState.searchQuery.isBlank()) {
+                            residentsViewModel::openAddResidentForm
+                        } else null
+                    )
                 }
                 else -> {
                     LazyColumn(
@@ -372,13 +343,30 @@ private fun ResidentCard(
     val plot = item.plot
     val isActive = user.isActive
 
+    val displayName = user.name?.takeIf { it.isNotBlank() } ?: "Unnamed Resident"
+    val initials = displayName.trim()
+        .split(Regex("\\s+"))
+        .take(2)
+        .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+        .joinToString("")
+        .ifEmpty { "R" }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = if (isActive) {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                MaterialTheme.colorScheme.surface
             } else {
                 MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+            }
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isActive) {
+                MaterialTheme.colorScheme.outlineVariant
+            } else {
+                MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
             }
         )
     ) {
@@ -386,19 +374,52 @@ private fun ResidentCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = user.name?.takeIf { it.isNotBlank() } ?: "Unnamed Resident",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
-                )
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isActive) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer
+                        },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = initials,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (isActive) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                }
+                            )
+                        }
+                    }
+                    Column {
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = user.email.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
 
                 Surface(
                     color = if (isActive) {
@@ -410,7 +431,7 @@ private fun ResidentCard(
                 ) {
                     Text(
                         text = if (isActive) "Active" else "Inactive",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = if (isActive) {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         } else {
@@ -420,12 +441,6 @@ private fun ResidentCard(
                     )
                 }
             }
-
-            Text(
-                text = user.email.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
 
             if (!user.phone.isNullOrBlank()) {
                 Text(

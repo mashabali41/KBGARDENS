@@ -1,5 +1,7 @@
 package com.kbgardens.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +51,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -57,9 +62,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -184,18 +192,30 @@ fun AdminBillsScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = billsViewModel::openBulkCreateDialog) {
-                        Icon(
-                            imageVector = Icons.Default.DynamicFeed,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Bulk Create",
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
+                    Surface(
+                        onClick = billsViewModel::openBulkCreateDialog,
+                        shape = RoundedCornerShape(50),
+                        color = Color.White.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DynamicFeed,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Bulk Create",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -238,6 +258,10 @@ fun AdminBillsScreen(
                 .padding(innerPadding)
         ) {
             BillFilterBar(
+                allBillsCount = uiState.allBills.size,
+                statusCounts = BillFormatters.BILL_STATUSES.associateWith { status ->
+                    uiState.allBills.count { it.status == status }
+                },
                 statusFilter = uiState.statusFilter,
                 typeFilter = uiState.typeFilter,
                 streetFilter = uiState.streetFilter,
@@ -347,6 +371,8 @@ fun AdminBillsScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BillFilterBar(
+    allBillsCount: Int,
+    statusCounts: Map<String, Int>,
     statusFilter: String,
     typeFilter: String,
     streetFilter: String,
@@ -356,6 +382,9 @@ private fun BillFilterBar(
     onStreetSelected: (String) -> Unit
 ) {
     var streetMenuExpanded by remember { mutableStateOf(false) }
+    var showAdvancedFilters by rememberSaveable { mutableStateOf(false) }
+    val activeExtraCount = (if (typeFilter != AdminBillsUiState.FILTER_ALL) 1 else 0) +
+        (if (streetFilter != AdminBillsUiState.FILTER_ALL) 1 else 0)
 
     Column(
         modifier = Modifier
@@ -368,38 +397,42 @@ private fun BillFilterBar(
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            FilterChip(
+                selected = showAdvancedFilters || activeExtraCount > 0,
+                onClick = { showAdvancedFilters = !showAdvancedFilters },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Default.FilterList,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = {
+                    Text(
+                        if (activeExtraCount > 0) "Filters ($activeExtraCount)" else "Filters"
+                    )
+                }
+            )
             listOf(AdminBillsUiState.FILTER_ALL)
                 .plus(BillFormatters.BILL_STATUSES)
                 .forEach { status ->
+                    val count = if (status == AdminBillsUiState.FILTER_ALL) {
+                        allBillsCount
+                    } else {
+                        statusCounts[status] ?: 0
+                    }
                     FilterChip(
                         selected = statusFilter == status,
                         onClick = { onStatusSelected(status) },
-                        label = { Text(if (status == AdminBillsUiState.FILTER_ALL) "All Status" else status) }
-                    )
-                }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf(AdminBillsUiState.FILTER_ALL)
-                .plus(BillFormatters.UTILITY_TYPES)
-                .forEach { type ->
-                    FilterChip(
-                        selected = typeFilter == type,
-                        onClick = { onTypeSelected(type) },
                         label = {
                             Text(
-                                if (type == AdminBillsUiState.FILTER_ALL) {
-                                    "All Types"
+                                if (status == AdminBillsUiState.FILTER_ALL) {
+                                    "All ($count)"
                                 } else {
-                                    BillFormatters.utilityDisplayName(type)
+                                    "$status ($count)"
                                 }
                             )
                         }
@@ -407,42 +440,86 @@ private fun BillFilterBar(
                 }
         }
 
-        ExposedDropdownMenuBox(
-            expanded = streetMenuExpanded,
-            onExpandedChange = { streetMenuExpanded = !streetMenuExpanded },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-        ) {
-            OutlinedTextField(
-                value = if (streetFilter == AdminBillsUiState.FILTER_ALL) "All Streets (St#1–St#11)" else streetFilter,
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Street Filter") },
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = streetMenuExpanded) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-            )
-            ExposedDropdownMenu(
-                expanded = streetMenuExpanded,
-                onDismissRequest = { streetMenuExpanded = false }
-            ) {
-                DropdownMenuItem(
-                    text = { Text("All Streets (St#1–St#11)") },
-                    onClick = {
-                        onStreetSelected(AdminBillsUiState.FILTER_ALL)
-                        streetMenuExpanded = false
-                    }
-                )
-                streets.forEach { street ->
-                    DropdownMenuItem(
-                        text = { Text(street) },
-                        onClick = {
-                            onStreetSelected(street)
-                            streetMenuExpanded = false
+        AnimatedVisibility(visible = showAdvancedFilters) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(AdminBillsUiState.FILTER_ALL)
+                        .plus(BillFormatters.UTILITY_TYPES)
+                        .forEach { type ->
+                            FilterChip(
+                                selected = typeFilter == type,
+                                onClick = { onTypeSelected(type) },
+                                label = {
+                                    Text(
+                                        if (type == AdminBillsUiState.FILTER_ALL) {
+                                            "All Types"
+                                        } else {
+                                            BillFormatters.utilityDisplayName(type)
+                                        }
+                                    )
+                                }
+                            )
                         }
+                }
+
+                ExposedDropdownMenuBox(
+                    expanded = streetMenuExpanded,
+                    onExpandedChange = { streetMenuExpanded = !streetMenuExpanded },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    OutlinedTextField(
+                        value = if (streetFilter == AdminBillsUiState.FILTER_ALL) "All Streets (St#1–St#11)" else streetFilter,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Street Filter") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = streetMenuExpanded) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                     )
+                    ExposedDropdownMenu(
+                        expanded = streetMenuExpanded,
+                        onDismissRequest = { streetMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("All Streets (St#1–St#11)") },
+                            onClick = {
+                                onStreetSelected(AdminBillsUiState.FILTER_ALL)
+                                streetMenuExpanded = false
+                            }
+                        )
+                        streets.forEach { street ->
+                            DropdownMenuItem(
+                                text = { Text(street) },
+                                onClick = {
+                                    onStreetSelected(street)
+                                    streetMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if (activeExtraCount > 0) {
+                    TextButton(
+                        onClick = {
+                            onTypeSelected(AdminBillsUiState.FILTER_ALL)
+                            onStreetSelected(AdminBillsUiState.FILTER_ALL)
+                        },
+                        modifier = Modifier
+                            .align(Alignment.End)
+                            .padding(end = 12.dp)
+                    ) {
+                        Text("Clear Type & Street Filters")
+                    }
                 }
             }
         }

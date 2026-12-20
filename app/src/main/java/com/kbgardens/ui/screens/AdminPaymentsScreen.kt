@@ -1,5 +1,6 @@
 package com.kbgardens.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -185,8 +187,9 @@ fun AdminPaymentsScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                )
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
             ) {
                 Row(
                     modifier = Modifier
@@ -234,12 +237,17 @@ fun AdminPaymentsScreen(
                         }
                     }
                 },
+                shape = RoundedCornerShape(24.dp),
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
             )
 
+            val approvedCount = uiState.allPayments.count { PaymentFormatters.isSettled(it) }
+            val rejectedCount = uiState.allPayments.count {
+                it.status == Payment.STATUS_REJECTED || it.status == Payment.STATUS_FAILED
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -249,9 +257,9 @@ fun AdminPaymentsScreen(
             ) {
                 listOf(
                     Payment.STATUS_PENDING to "Pending (${uiState.pendingCount})",
-                    Payment.STATUS_APPROVED to "Approved",
-                    Payment.STATUS_REJECTED to "Rejected",
-                    AdminPaymentsUiState.FILTER_ALL to "All"
+                    Payment.STATUS_APPROVED to "Approved ($approvedCount)",
+                    Payment.STATUS_REJECTED to "Rejected ($rejectedCount)",
+                    AdminPaymentsUiState.FILTER_ALL to "All (${uiState.allPayments.size})"
                 ).forEach { (status, label) ->
                     FilterChip(
                         selected = uiState.statusFilter == status,

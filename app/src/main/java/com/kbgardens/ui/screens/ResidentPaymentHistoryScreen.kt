@@ -1,5 +1,6 @@
 package com.kbgardens.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -130,8 +131,9 @@ fun ResidentPaymentHistoryScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                )
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
             ) {
                 Row(
                     modifier = Modifier
@@ -177,15 +179,20 @@ fun ResidentPaymentHistoryScreen(
                 listOf(ResidentPaymentsUiState.FILTER_ALL)
                     .plus(PaymentFormatters.PAYMENT_STATUSES)
                     .forEach { status ->
+                        val count = if (status == ResidentPaymentsUiState.FILTER_ALL) {
+                            uiState.allPayments.size
+                        } else {
+                            uiState.allPayments.count { it.status.equals(status, ignoreCase = true) }
+                        }
                         FilterChip(
                             selected = uiState.historyStatusFilter == status,
                             onClick = { residentPaymentsViewModel.onHistoryStatusFilterSelected(status) },
                             label = {
                                 Text(
                                     if (status == ResidentPaymentsUiState.FILTER_ALL) {
-                                        "All (${uiState.allPayments.size})"
+                                        "All ($count)"
                                     } else {
-                                        status
+                                        "$status ($count)"
                                     }
                                 )
                             }
