@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -181,38 +182,44 @@ fun AdminComplaintsScreen(
                 onRefresh = complaintsViewModel::refresh,
                 modifier = Modifier.weight(1f)
             ) {
-                when {
-                    uiState.isLoading -> {
-                        ShimmerListPlaceholder(itemCount = 4, cardHeight = 128.dp)
-                    }
-                    uiState.loadError != null && uiState.allComplaints.isEmpty() -> {
-                        KbErrorState(
-                            message = uiState.loadError.orEmpty(),
-                            onRetry = complaintsViewModel::refresh
-                        )
-                    }
-                    uiState.filteredComplaints.isEmpty() -> {
-                        KbEmptyState(
-                            icon = Icons.Default.ReportProblem,
-                            title = "No complaints match the current filters",
-                            message = "Try switching status, category, or street filters."
-                        )
-                    }
-                    else -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(
-                                items = uiState.filteredComplaints,
-                                key = { it.id ?: "${it.residentUid}_${it.createdAt}" }
-                            ) { complaint ->
-                                ComplaintCard(
-                                    complaint = complaint,
-                                    showResidentAndPlot = true,
-                                    onClick = { complaintsViewModel.openManageComplaint(complaint) }
-                                )
+                KbSkeletonHandoff(
+                    isLoading = uiState.isLoading,
+                    skeleton = { ShimmerListPlaceholder(itemCount = 4, cardHeight = 128.dp) }
+                ) {
+                    when {
+                        uiState.loadError != null && uiState.allComplaints.isEmpty() -> {
+                            KbErrorState(
+                                message = uiState.loadError.orEmpty(),
+                                onRetry = complaintsViewModel::refresh
+                            )
+                        }
+                        uiState.filteredComplaints.isEmpty() -> {
+                            KbEmptyState(
+                                icon = Icons.Default.ReportProblem,
+                                title = "No complaints match the current filters",
+                                message = "Try switching status, category, or street filters."
+                            )
+                        }
+                        else -> {
+                            val (tiltState, scrollTilt) = rememberKbScrollTiltState()
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(tiltState.connection),
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    items = uiState.filteredComplaints,
+                                    key = { it.id ?: "${it.residentUid}_${it.createdAt}" }
+                                ) { complaint ->
+                                    ComplaintCard(
+                                        complaint = complaint,
+                                        showResidentAndPlot = true,
+                                        modifier = Modifier.kbVelocityTilt(scrollTilt),
+                                        onClick = { complaintsViewModel.openManageComplaint(complaint) }
+                                    )
+                                }
                             }
                         }
                     }

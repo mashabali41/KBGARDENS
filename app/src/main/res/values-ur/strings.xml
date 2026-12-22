@@ -100,6 +100,9 @@
     <string name="ai_privacy_notice">پرائیویٹ اور محفوظ: صرف آپ کے اپنے پلاٹ کے بل، ادائیگیاں، شکایات اور سوسائٹی معلومات تک محدود۔</string>
     <string name="ai_guided_priorities">فوری رہنمائی</string>
     <string name="ai_ask_guide">گائیڈ سے پوچھیں</string>
+    <string name="ai_take_live_photo">لائیو تصویر لیں</string>
+    <string name="ai_live_photo_ready">اے آئی معائنے کے لیے لائیو تصویر تیار ہے</string>
+    <string name="ai_remove_live_photo">تصویر ہٹائیں</string>
     <string name="open_ai_assistant">اے آئی اسسٹنٹ سے پوچھیں</string>
     <string name="master_plan_title">کے بی گارڈنز ماسٹر پلان نقشہ</string>
     <string name="master_plan_subtitle">فوری قبضہ • فوری رجسٹری (گلی 1 تا 11)۔ زوم کر کے پلاٹ دیکھنے کے لیے ٹیپ کریں۔</string>

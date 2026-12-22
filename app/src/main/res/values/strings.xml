@@ -100,6 +100,9 @@
     <string name="ai_privacy_notice">Private &amp; App Check protected: grounded on your plot only.</string>
     <string name="ai_guided_priorities">Guided Priorities</string>
     <string name="ai_ask_guide">Ask Guide</string>
+    <string name="ai_take_live_photo">Take live photo</string>
+    <string name="ai_live_photo_ready">Live photo ready for AI inspection</string>
+    <string name="ai_remove_live_photo">Remove photo</string>
     <string name="open_ai_assistant">Ask AI Assistant</string>
     <string name="master_plan_title">KB Gardens Master Plan Map</string>
     <string name="master_plan_subtitle">Fauri Qabza • Fauri Registry (St#1–St#11, 25x30 / 25x40 / 25x50). Tap to pinch-zoom.</string>

@@ -3,6 +3,9 @@
     <cache-path
         name="receipt_cache"
         path="receipts/" />
+    <cache-path
+        name="live_photos"
+        path="live_photos/" />
     <external-files-path
         name="receipt_downloads"
         path="Download/" />

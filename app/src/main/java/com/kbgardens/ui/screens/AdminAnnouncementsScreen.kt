@@ -323,16 +323,13 @@ fun AdminAnnouncementsScreen(
             title = { Text("Delete Announcement") },
             text = { Text("Delete \"${item.title.orEmpty()}\"?") },
             confirmButton = {
-                Button(
-                    onClick = announcementsViewModel::confirmDelete,
+                KbHoldToConfirmButton(
+                    label = "Delete",
+                    holdHint = "Hold",
+                    icon = Icons.Default.Delete,
                     enabled = !uiState.isSubmitting,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Text("Delete")
-                }
+                    onConfirmed = announcementsViewModel::confirmDelete
+                )
             },
             dismissButton = {
                 TextButton(

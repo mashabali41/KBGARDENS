@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -123,7 +124,9 @@ fun AdminHomeScreen(
                         isCurrentlyDark = isCurrentlyDark,
                         onToggleLanguage = appPreferencesViewModel::toggleLanguage,
                         onToggleTheme = { appPreferencesViewModel.toggleDarkMode(isCurrentlyDark) },
-                        onOpenSettingsDialog = { showAppearanceDialog = true }
+                        onOpenSettingsDialog = { showAppearanceDialog = true },
+                        onSelectLanguage = appPreferencesViewModel::setLanguage,
+                        onSelectThemeMode = appPreferencesViewModel::setThemeMode
                     )
                     IconButton(onClick = { showSignOutDialog = true }) {
                         Icon(
@@ -140,10 +143,12 @@ fun AdminHomeScreen(
             )
         }
     ) { innerPadding ->
+        val (tiltState, scrollTilt) = rememberKbScrollTiltState()
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .nestedScroll(tiltState.connection)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -152,7 +157,8 @@ fun AdminHomeScreen(
                 title = currentUser?.name?.takeIf { it.isNotBlank() } ?: "Administration Console",
                 subtitle = currentUser?.email ?: "Manage residents, plot billing, complaints, notices & collections",
                 badgeText = "Role: ADMIN • Verified",
-                icon = Icons.Default.AdminPanelSettings
+                icon = Icons.Default.AdminPanelSettings,
+                modifier = Modifier.kbVelocityTilt(scrollTilt)
             )
 
             KbSectionHeader(title = "Society Operations")
@@ -270,7 +276,9 @@ fun AdminHomeScreen(
                     )
                     Button(
                         onClick = onOpenSocietyMap,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .kbMagnetic()
                     ) {
                         Text("Open Society Map")
                         Spacer(modifier = Modifier.width(6.dp))

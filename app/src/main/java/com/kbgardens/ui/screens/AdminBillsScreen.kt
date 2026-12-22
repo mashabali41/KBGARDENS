@@ -67,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -155,16 +156,13 @@ fun AdminBillsScreen(
                 )
             },
             confirmButton = {
-                Button(
-                    onClick = billsViewModel::confirmDeleteBill,
+                KbHoldToConfirmButton(
+                    label = "Delete",
+                    holdHint = "Hold",
+                    icon = Icons.Default.Delete,
                     enabled = !uiState.isSaving,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Text("Delete")
-                }
+                    onConfirmed = billsViewModel::confirmDeleteBill
+                )
             },
             dismissButton = {
                 TextButton(
@@ -283,81 +281,87 @@ fun AdminBillsScreen(
                 onRefresh = billsViewModel::refresh,
                 modifier = Modifier.weight(1f)
             ) {
-                when {
-                    uiState.isLoading -> {
-                        ShimmerListPlaceholder(itemCount = 4, cardHeight = 140.dp)
-                    }
-                    uiState.loadError != null && uiState.allBills.isEmpty() -> {
-                        KbErrorState(
-                            message = uiState.loadError.orEmpty(),
-                            onRetry = billsViewModel::refresh
-                        )
-                    }
-                    uiState.filteredBills.isEmpty() -> {
-                        KbEmptyState(
-                            icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                            title = "No utility bills match these filters",
-                            message = "Tap + to create a single bill or use Bulk Create in the top bar.",
-                            actionLabel = "Create Bill",
-                            onAction = billsViewModel::openCreateSingleBillDialog
-                        )
-                    }
-                    else -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 6.dp,
-                                bottom = 88.dp
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(
-                                items = uiState.filteredBills,
-                                key = { it.id ?: "${it.plotId}_${it.utilityType}_${it.createdAt}" }
-                            ) { bill ->
-                                SwipeableBillCard(
-                                    startToEndLabel = "Edit",
-                                    startToEndIcon = Icons.Default.Edit,
-                                    onSwipeStartToEnd = { billsViewModel.openEditBillDialog(bill) },
-                                    endToStartLabel = "Delete",
-                                    endToStartIcon = Icons.Default.Delete,
-                                    endToStartColor = MaterialTheme.colorScheme.errorContainer,
-                                    endToStartContentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                    onSwipeEndToStart = { billsViewModel.requestDeleteBill(bill) }
-                                ) {
-                                    BillSummaryCard(
-                                        bill = bill,
-                                        showPlotLocation = true,
-                                        anomalyAlert = bill.id?.let(uiState.anomalyAlerts::get),
-                                        actions = {
-                                            OutlinedButton(onClick = { billsViewModel.openEditBillDialog(bill) }) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Edit,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Edit")
+                KbSkeletonHandoff(
+                    isLoading = uiState.isLoading,
+                    skeleton = { ShimmerListPlaceholder(itemCount = 4, cardHeight = 140.dp) }
+                ) {
+                    when {
+                        uiState.loadError != null && uiState.allBills.isEmpty() -> {
+                            KbErrorState(
+                                message = uiState.loadError.orEmpty(),
+                                onRetry = billsViewModel::refresh
+                            )
+                        }
+                        uiState.filteredBills.isEmpty() -> {
+                            KbEmptyState(
+                                icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                                title = "No utility bills match these filters",
+                                message = "Tap + to create a single bill or use Bulk Create in the top bar.",
+                                actionLabel = "Create Bill",
+                                onAction = billsViewModel::openCreateSingleBillDialog
+                            )
+                        }
+                        else -> {
+                            val (tiltState, scrollTilt) = rememberKbScrollTiltState()
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(tiltState.connection),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 6.dp,
+                                    bottom = 88.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    items = uiState.filteredBills,
+                                    key = { it.id ?: "${it.plotId}_${it.utilityType}_${it.createdAt}" }
+                                ) { bill ->
+                                    SwipeableBillCard(
+                                        startToEndLabel = "Edit",
+                                        startToEndIcon = Icons.Default.Edit,
+                                        onSwipeStartToEnd = { billsViewModel.openEditBillDialog(bill) },
+                                        endToStartLabel = "Delete",
+                                        endToStartIcon = Icons.Default.Delete,
+                                        endToStartColor = MaterialTheme.colorScheme.errorContainer,
+                                        endToStartContentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                        onSwipeEndToStart = { billsViewModel.requestDeleteBill(bill) }
+                                    ) {
+                                        BillSummaryCard(
+                                            bill = bill,
+                                            showPlotLocation = true,
+                                            anomalyAlert = bill.id?.let(uiState.anomalyAlerts::get),
+                                            modifier = Modifier.kbVelocityTilt(scrollTilt),
+                                            actions = {
+                                                OutlinedButton(onClick = { billsViewModel.openEditBillDialog(bill) }) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Edit,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Edit")
+                                                }
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                TextButton(
+                                                    onClick = { billsViewModel.requestDeleteBill(bill) },
+                                                    colors = ButtonDefaults.textButtonColors(
+                                                        contentColor = MaterialTheme.colorScheme.error
+                                                    )
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Delete,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Delete")
+                                                }
                                             }
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            TextButton(
-                                                onClick = { billsViewModel.requestDeleteBill(bill) },
-                                                colors = ButtonDefaults.textButtonColors(
-                                                    contentColor = MaterialTheme.colorScheme.error
-                                                )
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Delete,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(4.dp))
-                                                Text("Delete")
-                                            }
-                                        }
-                                    )
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -880,16 +884,17 @@ private fun BulkBillFormDialog(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Checkbox(
-                        checked = form.occupiedPlotsOnly,
-                        onCheckedChange = { if (!isSaving) onOccupiedOnlyChanged(it) },
-                        enabled = !isSaving
-                    )
                     Text(
                         text = "Occupied plots only",
                         style = MaterialTheme.typography.bodyMedium
+                    )
+                    KbSquashSwitch(
+                        checked = form.occupiedPlotsOnly,
+                        onCheckedChange = { if (!isSaving) onOccupiedOnlyChanged(it) },
+                        enabled = !isSaving
                     )
                 }
 

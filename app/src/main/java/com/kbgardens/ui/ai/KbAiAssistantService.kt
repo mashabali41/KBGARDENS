@@ -1,6 +1,7 @@
 package com.kbgardens.ui.ai
 
 import android.content.Context
+import android.graphics.Bitmap
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Content
@@ -143,11 +144,13 @@ object KbAiAssistantService {
         payments: List<Payment> = emptyList(),
         paymentSettings: PaymentAccountSettings? = null,
         announcements: List<Announcement> = emptyList(),
-        amenities: List<AmenityMarker> = emptyList()
+        amenities: List<AmenityMarker> = emptyList(),
+        photoBitmap: Bitmap? = null,
+        hasPhotoAttachment: Boolean = photoBitmap != null
     ): AiReplyResult {
         val trimmed = query.trim()
         val urdu = isUrduRequest(trimmed, languageCode)
-        if (trimmed.isEmpty()) {
+        if (trimmed.isEmpty() && !hasPhotoAttachment) {
             val prompt = if (urdu) {
                 "براہ کرم اپنے بلوں، ادائیگیوں، شکایات یا سوسائٹی کی رہنمائی کے بارے میں سوال لکھیں۔"
             } else {
@@ -165,7 +168,13 @@ object KbAiAssistantService {
             )
         }
 
-        if (isRequestingOtherResidentData(trimmed, resident)) {
+        val effectiveQuery = if (trimmed.isNotEmpty()) {
+            trimmed
+        } else {
+            defaultLivePhotoPrompt(urdu)
+        }
+
+        if (isRequestingOtherResidentData(effectiveQuery, resident)) {
             return AiReplyResult(
                 text = privacyRefusalMessage(urdu),
                 isPrivacyRefusal = true,
@@ -205,8 +214,15 @@ object KbAiAssistantService {
                     }
 
                 val chat = model.startChat(history = chatHistory)
-                val response = withTimeoutOrNull(18_000L) {
-                    chat.sendMessage(trimmed)
+                val userContent = content("user") {
+                    if (photoBitmap != null) {
+                        image(photoBitmap)
+                    }
+                    text(effectiveQuery)
+                }
+                val timeoutMs = if (photoBitmap != null) 25_000L else 18_000L
+                val response = withTimeoutOrNull(timeoutMs) {
+                    chat.sendMessage(userContent)
                 }
                 val replyText = response?.text?.trim().orEmpty()
                 if (replyText.isNotEmpty()) {
@@ -215,25 +231,27 @@ object KbAiAssistantService {
                         isPrivacyRefusal = false,
                         usedFallback = false,
                         actions = resolveGuidanceActions(
-                            query = trimmed,
+                            query = effectiveQuery,
                             replyText = replyText,
                             bills = bills,
                             payments = payments,
                             complaints = complaints,
-                            urdu = urdu
+                            urdu = urdu,
+                            hasPhotoAttachment = hasPhotoAttachment
                         ),
                         followUpPrompts = resolveFollowUpPrompts(
-                            query = trimmed,
+                            query = effectiveQuery,
                             bills = bills,
                             payments = payments,
                             complaints = complaints,
                             announcements = announcements,
-                            urdu = urdu
+                            urdu = urdu,
+                            hasPhotoAttachment = hasPhotoAttachment
                         )
                     )
                 } else {
                     buildFallbackResult(
-                        query = trimmed,
+                        query = effectiveQuery,
                         bills = bills,
                         complaints = complaints,
                         faqDoc = faqDoc,
@@ -241,14 +259,15 @@ object KbAiAssistantService {
                         payments = payments,
                         paymentSettings = paymentSettings,
                         announcements = announcements,
-                        amenities = amenities
+                        amenities = amenities,
+                        hasPhotoAttachment = hasPhotoAttachment
                     )
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 buildFallbackResult(
-                    query = trimmed,
+                    query = effectiveQuery,
                     bills = bills,
                     complaints = complaints,
                     faqDoc = faqDoc,
@@ -256,7 +275,8 @@ object KbAiAssistantService {
                     payments = payments,
                     paymentSettings = paymentSettings,
                     announcements = announcements,
-                    amenities = amenities
+                    amenities = amenities,
+                    hasPhotoAttachment = hasPhotoAttachment
                 )
             }
         }
@@ -271,7 +291,8 @@ object KbAiAssistantService {
         payments: List<Payment>,
         paymentSettings: PaymentAccountSettings?,
         announcements: List<Announcement>,
-        amenities: List<AmenityMarker>
+        amenities: List<AmenityMarker>,
+        hasPhotoAttachment: Boolean = false
     ): AiReplyResult {
         val text = buildGroundedFallbackReply(
             query = query,
@@ -282,7 +303,8 @@ object KbAiAssistantService {
             payments = payments,
             paymentSettings = paymentSettings,
             announcements = announcements,
-            amenities = amenities
+            amenities = amenities,
+            hasPhotoAttachment = hasPhotoAttachment
         )
         return AiReplyResult(
             text = text,
@@ -293,7 +315,8 @@ object KbAiAssistantService {
                 bills = bills,
                 payments = payments,
                 complaints = complaints,
-                urdu = urdu
+                urdu = urdu,
+                hasPhotoAttachment = hasPhotoAttachment
             ),
             followUpPrompts = resolveFollowUpPrompts(
                 query = query,
@@ -301,7 +324,8 @@ object KbAiAssistantService {
                 payments = payments,
                 complaints = complaints,
                 announcements = announcements,
-                urdu = urdu
+                urdu = urdu,
+                hasPhotoAttachment = hasPhotoAttachment
             )
         )
     }
@@ -382,6 +406,7 @@ object KbAiAssistantService {
             appendLine("3. LANGUAGE: Reply in the user's language (Urdu or English). If the user's app language is '${preferredLanguageCode}' and the message is ambiguous, reply in ${if (preferredLanguageCode == AppLanguage.URDU.code) "Urdu" else "English"}.")
             appendLine("4. ACTIONABLE GUIDANCE: Always give clear, step-by-step guidance on what the resident should do next inside the app (which tab/screen to open, what to verify, or safety precautions). Keep responses structured with concise bullets or numbered steps.")
             appendLine("5. INVEST DISCLAIMER: For property/investment questions, point to the Map and Invest tabs and remind that listings are admin-entered prices only (not financial advice).")
+            appendLine("6. LIVE PHOTO INSPECTION: When a resident captures a live photo (utility meter, paper bill, transfer receipt, notice, or maintenance/safety issue), describe clearly what is visible, highlight any legible amounts/dates/safety risks without guessing blurry text, and recommend the next in-app step (Pay Bill, Payment History, or Submit Complaint).")
             appendLine()
             appendLine("=== APP NAVIGATION & WORKFLOW GUIDE ===")
             appendLine("- Home tab: Billing summary, due-date countdown, quick services, and Society Announcements.")
@@ -727,9 +752,18 @@ object KbAiAssistantService {
         payments: List<Payment> = emptyList(),
         paymentSettings: PaymentAccountSettings? = null,
         announcements: List<Announcement> = emptyList(),
-        amenities: List<AmenityMarker> = emptyList()
+        amenities: List<AmenityMarker> = emptyList(),
+        hasPhotoAttachment: Boolean = false
     ): String {
         val lower = query.lowercase()
+        if (hasPhotoAttachment) {
+            return buildPhotoFallbackReply(
+                lowerQuery = lower,
+                bills = bills,
+                complaints = complaints,
+                urdu = urdu
+            )
+        }
 
         val asksAboutRejectedOrPaymentStatus = containsAny(
             lower,
@@ -1140,7 +1174,8 @@ object KbAiAssistantService {
         bills: List<Bill>,
         payments: List<Payment>,
         complaints: List<Complaint>,
-        urdu: Boolean
+        urdu: Boolean,
+        hasPhotoAttachment: Boolean = false
     ): List<AiGuidanceAction> {
         val combined = "$query $replyText".lowercase()
         val actions = mutableListOf<AiGuidanceAction>()
@@ -1180,10 +1215,19 @@ object KbAiAssistantService {
             )
         }
 
-        if (containsAny(combined, "complaint", "issue", "leak", "outage", "spike", "anomaly", "meter", "شکایت", "مسئلہ")) {
+        if (containsAny(combined, "complaint", "issue", "leak", "outage", "spike", "anomaly", "meter", "damage", "broken", "street", "drain", "شکایت", "مسئلہ") ||
+            (hasPhotoAttachment && actions.none { it.destination == AiGuidanceDestination.OPEN_COMPLAINTS })
+        ) {
             actions += AiGuidanceAction(
                 destination = AiGuidanceDestination.OPEN_COMPLAINTS,
                 label = if (urdu) "شکایات کھولیں" else if (complaints.any { it.status != Complaint.STATUS_RESOLVED }) "Track Complaints" else "File Complaint"
+            )
+        }
+        if (hasPhotoAttachment && priorityUnpaid?.id != null && actions.none { it.destination == AiGuidanceDestination.PAY_BILL }) {
+            actions += AiGuidanceAction(
+                destination = AiGuidanceDestination.PAY_BILL,
+                label = if (urdu) "ابھی بل ادا کریں" else "Pay ${BillFormatters.utilityDisplayName(priorityUnpaid.utilityType)}",
+                billId = priorityUnpaid.id
             )
         }
 
@@ -1210,14 +1254,23 @@ object KbAiAssistantService {
         payments: List<Payment>,
         complaints: List<Complaint>,
         announcements: List<Announcement>,
-        urdu: Boolean
+        urdu: Boolean,
+        hasPhotoAttachment: Boolean = false
     ): List<String> {
         val lower = query.lowercase()
         val suggestions = mutableListOf<String>()
         val hasUnpaid = bills.any { it.status == Bill.STATUS_UNPAID }
         val hasPending = payments.any { it.status == Payment.STATUS_PENDING }
 
-        if (containsAny(lower, "bill", "pay", "reject", "بل", "ادائیگی")) {
+        if (hasPhotoAttachment) {
+            if (urdu) {
+                suggestions += "اس تصویر کی بنیاد پر شکایت کیسے درج کروں؟"
+                if (hasUnpaid) suggestions += "بل آن لائن یا رسید سے کیسے جمع کرائیں؟"
+            } else {
+                suggestions += "How should I report this issue in Complaints?"
+                if (hasUnpaid) suggestions += "Walk me through paying my bill"
+            }
+        } else if (containsAny(lower, "bill", "pay", "reject", "بل", "ادائیگی")) {
             if (urdu) {
                 if (hasUnpaid) suggestions += "بل آن لائن یا رسید سے کیسے جمع کرائیں؟"
                 if (hasPending) suggestions += "ادائیگی کی تصدیق میں کتنا وقت لگتا ہے؟"
@@ -1249,6 +1302,44 @@ object KbAiAssistantService {
             .filterNot { it.equals(query.trim(), ignoreCase = true) }
             .distinct()
             .take(3)
+    }
+
+    private fun defaultLivePhotoPrompt(urdu: Boolean): String = if (urdu) {
+        "براہ کرم اس لائیو تصویر کا معائنہ کریں، بتائیں کہ اس میں کیا نظر آ رہا ہے، اور کے بی گارڈنز ایپ میں اگلے مرحلے کی رہنمائی کریں۔"
+    } else {
+        "Please inspect this live photo, explain what you see, and guide me step by step on what to do next in KB Gardens."
+    }
+
+    private fun buildPhotoFallbackReply(
+        lowerQuery: String,
+        bills: List<Bill>,
+        complaints: List<Complaint>,
+        urdu: Boolean
+    ): String {
+        val unpaidCount = bills.count { it.status == Bill.STATUS_UNPAID }
+        val openComplaints = complaints.count { it.status != Complaint.STATUS_RESOLVED }
+        val looksLikeBilling = containsAny(lowerQuery, "bill", "receipt", "tid", "meter", "pay", "بل", "رسید", "ادائیگی")
+        return if (urdu) {
+            buildString {
+                appendLine("آپ کی لائیو تصویر منسلک ہے، لیکن لائیو جیمینی ویژن اس وقت آف لائن ہے:")
+                if (looksLikeBilling) {
+                    appendLine("• اگر یہ ادائیگی کی رسید ہے تو Bills -> Pay Now -> Manual Receipt میں اپ لوڈ کریں جہاں آن ڈیوائس OCR خودکار TID اور رقم پڑھ لے گا (واجب الادا بل: $unpaidCount)۔")
+                } else {
+                    appendLine("• اگر یہ مرمت یا سوسائٹی کے کسی مسئلے کی تصویر ہے تو Complaints -> + میں لائیو کیمرہ یا تصویر کے ساتھ جمع کرائیں (فعال شکایات: $openComplaints)۔")
+                }
+                append("• انٹرنیٹ/جیمینی بحال ہونے پر تصویر دوبارہ بھیج کر تفصیلی اے آئی رہنمائی حاصل کریں۔")
+            }
+        } else {
+            buildString {
+                appendLine("Your live photo was captured, but live Gemini Vision inspection is currently offline:")
+                if (looksLikeBilling) {
+                    appendLine("• If this is a bill or payment receipt, open Bills -> Pay Now -> Manual Receipt so on-device OCR can auto-read the TID and amount ($unpaidCount unpaid bills).")
+                } else {
+                    appendLine("• If this shows a maintenance, utility, or street issue, open Complaints -> + and attach this photo for YOLO11 auto-triage ($openComplaints active complaints).")
+                }
+                append("• Retry when Gemini connectivity is available for full visual analysis.")
+            }
+        }
     }
 
     private fun defaultSafePrompts(urdu: Boolean): List<String> = if (urdu) {
