@@ -74,6 +74,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -146,25 +147,27 @@ fun AdminResidentsScreen(
                 )
             },
             confirmButton = {
-                Button(
-                    onClick = residentsViewModel::confirmToggleActive,
-                    enabled = !uiState.isSaving,
-                    colors = if (willActivate) {
-                        ButtonDefaults.buttonColors()
-                    } else {
-                        ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError
-                        )
-                    }
-                ) {
-                    if (uiState.isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text(if (willActivate) "Reactivate" else "Deactivate")
+                if (!willActivate) {
+                    KbHoldToConfirmButton(
+                        label = "Deactivate",
+                        holdHint = "Hold",
+                        icon = Icons.Default.Block,
+                        enabled = !uiState.isSaving,
+                        onConfirmed = residentsViewModel::confirmToggleActive
+                    )
+                } else {
+                    Button(
+                        onClick = residentsViewModel::confirmToggleActive,
+                        enabled = !uiState.isSaving
+                    ) {
+                        if (uiState.isSaving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text("Reactivate")
+                        }
                     }
                 }
             },
@@ -242,25 +245,12 @@ fun AdminResidentsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = residentsViewModel::onSearchQueryChanged,
-                placeholder = { Text("Search by name, street (St#1), or plot #") },
-                leadingIcon = {
-                    Icon(imageVector = Icons.Default.Search, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (uiState.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { residentsViewModel.onSearchQueryChanged("") }) {
-                            Icon(imageVector = Icons.Default.Clear, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                shape = RoundedCornerShape(24.dp),
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            KbExpandableSearchBar(
+                query = uiState.searchQuery,
+                onQueryChange = residentsViewModel::onSearchQueryChanged,
+                placeholder = "Search by name, street (St#1), or plot #",
+                collapsedLabel = "Search residents...",
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
             )
 
             val activeCount = uiState.allResidents.count { it.user.isActive }
@@ -274,56 +264,63 @@ fun AdminResidentsScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            when {
-                uiState.isLoading -> {
-                    ShimmerListPlaceholder(itemCount = 4, cardHeight = 148.dp)
-                }
-                uiState.loadError != null && uiState.allResidents.isEmpty() -> {
-                    KbErrorState(
-                        message = uiState.loadError.orEmpty(),
-                        onRetry = residentsViewModel::loadResidentsAndPlots
-                    )
-                }
-                uiState.filteredResidents.isEmpty() -> {
-                    KbEmptyState(
-                        icon = Icons.Default.People,
-                        title = if (uiState.searchQuery.isBlank()) {
-                            "No residents registered yet"
-                        } else {
-                            "No residents match \"${uiState.searchQuery}\""
-                        },
-                        message = if (uiState.searchQuery.isBlank()) {
-                            "Tap + to add a resident and assign their plot."
-                        } else {
-                            "Try searching by resident name, street (e.g. St#1), or plot number."
-                        },
-                        actionLabel = if (uiState.searchQuery.isBlank()) "Add Resident" else null,
-                        onAction = if (uiState.searchQuery.isBlank()) {
-                            residentsViewModel::openAddResidentForm
-                        } else null
-                    )
-                }
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 4.dp,
-                            bottom = 88.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(
-                            items = uiState.filteredResidents,
-                            key = { it.user.uid ?: it.user.email.orEmpty() }
-                        ) { item ->
-                            ResidentCard(
-                                item = item,
-                                onEdit = { residentsViewModel.openEditResidentForm(item) },
-                                onViewPayments = { onOpenResidentPayments(item) },
-                                onToggleActive = { residentsViewModel.requestToggleActive(item) }
-                            )
+            KbSkeletonHandoff(
+                isLoading = uiState.isLoading,
+                skeleton = { ShimmerListPlaceholder(itemCount = 4, cardHeight = 148.dp) },
+                modifier = Modifier.weight(1f)
+            ) {
+                when {
+                    uiState.loadError != null && uiState.allResidents.isEmpty() -> {
+                        KbErrorState(
+                            message = uiState.loadError.orEmpty(),
+                            onRetry = residentsViewModel::loadResidentsAndPlots
+                        )
+                    }
+                    uiState.filteredResidents.isEmpty() -> {
+                        KbEmptyState(
+                            icon = Icons.Default.People,
+                            title = if (uiState.searchQuery.isBlank()) {
+                                "No residents registered yet"
+                            } else {
+                                "No residents match \"${uiState.searchQuery}\""
+                            },
+                            message = if (uiState.searchQuery.isBlank()) {
+                                "Tap + to add a resident and assign their plot."
+                            } else {
+                                "Try searching by resident name, street (e.g. St#1), or plot number."
+                            },
+                            actionLabel = if (uiState.searchQuery.isBlank()) "Add Resident" else null,
+                            onAction = if (uiState.searchQuery.isBlank()) {
+                                residentsViewModel::openAddResidentForm
+                            } else null
+                        )
+                    }
+                    else -> {
+                        val (tiltState, scrollTilt) = rememberKbScrollTiltState()
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .nestedScroll(tiltState.connection),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 4.dp,
+                                bottom = 88.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(
+                                items = uiState.filteredResidents,
+                                key = { it.user.uid ?: it.user.email.orEmpty() }
+                            ) { item ->
+                                ResidentCard(
+                                    item = item,
+                                    modifier = Modifier.kbVelocityTilt(scrollTilt),
+                                    onEdit = { residentsViewModel.openEditResidentForm(item) },
+                                    onViewPayments = { onOpenResidentPayments(item) },
+                                    onToggleActive = { residentsViewModel.requestToggleActive(item) }
+                                )
+                            }
                         }
                     }
                 }
@@ -335,6 +332,7 @@ fun AdminResidentsScreen(
 @Composable
 private fun ResidentCard(
     item: ResidentListItem,
+    modifier: Modifier = Modifier,
     onEdit: () -> Unit,
     onViewPayments: () -> Unit,
     onToggleActive: () -> Unit
@@ -352,7 +350,7 @@ private fun ResidentCard(
         .ifEmpty { "R" }
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = if (isActive) {
                 MaterialTheme.colorScheme.surface

@@ -1,5 +1,6 @@
 package com.kbgardens.ui.screens
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -48,6 +51,7 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
@@ -74,18 +78,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.kbgardens.R
 import com.kbgardens.ui.ai.AiAssistantViewModel
 import com.kbgardens.ui.ai.AiChatMessage
 import com.kbgardens.ui.ai.AiGuidanceAction
 import com.kbgardens.ui.ai.AiGuidanceDestination
 import com.kbgardens.ui.ai.ProactiveGuidanceTip
+import com.kbgardens.ui.common.rememberLivePhotoCaptureLauncher
 import com.kbgardens.ui.settings.AppLanguage
 import com.kbgardens.ui.settings.kbString
 
@@ -109,6 +116,10 @@ fun AiAssistantScreen(
     val uiState by aiAssistantViewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     val isUrdu = uiState.languageCode == AppLanguage.URDU.code
+    val launchLivePhotoCamera = rememberLivePhotoCaptureLauncher(
+        onPhotoCaptured = { uri -> aiAssistantViewModel.onLivePhotoCaptured(uri.toString()) },
+        onError = { message -> aiAssistantViewModel.onCameraError(message) }
+    )
 
     LaunchedEffect(uiState.messages.size) {
         if (uiState.messages.isNotEmpty()) {
@@ -276,50 +287,157 @@ fun AiAssistantScreen(
                 shadowElevation = 4.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = uiState.inputText,
-                        onValueChange = aiAssistantViewModel::onInputChanged,
-                        placeholder = { Text(kbString(R.string.ai_input_hint)) },
-                        shape = RoundedCornerShape(24.dp),
-                        maxLines = 4,
-                        enabled = !uiState.isSending,
-                        modifier = Modifier.weight(1f)
-                    )
-                    val sendCd = kbString(R.string.ai_send)
-                    val canSend = !uiState.isSending && uiState.inputText.isNotBlank()
-                    Surface(
-                        shape = CircleShape,
-                        color = if (canSend) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        IconButton(
-                            onClick = { aiAssistantViewModel.sendMessage() },
-                            enabled = canSend,
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    val cameraError = uiState.cameraError
+                    if (!cameraError.isNullOrBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .semantics { contentDescription = sendCd }
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.Send,
-                                contentDescription = sendCd,
-                                tint = if (canSend) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(20.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = cameraError,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = aiAssistantViewModel::clearCameraError,
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val pendingPhoto = uiState.pendingPhotoUri
+                    if (!pendingPhoto.isNullOrBlank()) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AsyncImage(
+                                    model = Uri.parse(pendingPhoto),
+                                    contentDescription = kbString(R.string.ai_live_photo_ready),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                )
+                                Text(
+                                    text = kbString(R.string.ai_live_photo_ready),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = aiAssistantViewModel::clearPendingPhoto,
+                                    enabled = !uiState.isSending,
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = kbString(R.string.ai_remove_live_photo),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val cameraCd = kbString(R.string.ai_take_live_photo)
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            IconButton(
+                                onClick = launchLivePhotoCamera,
+                                enabled = !uiState.isSending,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .semantics { contentDescription = cameraCd }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PhotoCamera,
+                                    contentDescription = cameraCd,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = uiState.inputText,
+                            onValueChange = aiAssistantViewModel::onInputChanged,
+                            placeholder = { Text(kbString(R.string.ai_input_hint)) },
+                            shape = RoundedCornerShape(24.dp),
+                            maxLines = 4,
+                            enabled = !uiState.isSending,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val sendCd = kbString(R.string.ai_send)
+                        val canSend = !uiState.isSending &&
+                            (uiState.inputText.isNotBlank() || !uiState.pendingPhotoUri.isNullOrBlank())
+                        Surface(
+                            shape = CircleShape,
+                            color = if (canSend) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            IconButton(
+                                onClick = { aiAssistantViewModel.sendMessage() },
+                                enabled = canSend,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .semantics { contentDescription = sendCd }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Send,
+                                    contentDescription = sendCd,
+                                    tint = if (canSend) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -517,6 +635,17 @@ private fun ChatMessageBubble(
                             text = if (message.isPrivacyRefusal) "Privacy Guardrail" else "KB Gardens AI Guide",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = textColor.copy(alpha = 0.85f)
+                        )
+                    }
+                    if (!message.photoUri.isNullOrBlank()) {
+                        AsyncImage(
+                            model = Uri.parse(message.photoUri),
+                            contentDescription = kbString(R.string.ai_live_photo_ready),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 180.dp)
+                                .clip(RoundedCornerShape(12.dp))
                         )
                     }
                     Text(

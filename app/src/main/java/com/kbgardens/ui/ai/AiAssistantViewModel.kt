@@ -1,6 +1,7 @@
 package com.kbgardens.ui.ai
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kbgardens.data.model.Announcement
@@ -10,14 +11,17 @@ import com.kbgardens.data.model.Payment
 import com.kbgardens.data.model.PaymentAccountSettings
 import com.kbgardens.data.model.User
 import com.kbgardens.ui.bills.BillFormatters
+import com.kbgardens.ui.common.LivePhotoCapture
 import com.kbgardens.ui.map.AmenityMarker
 import com.kbgardens.ui.payments.PaymentFormatters
 import com.kbgardens.ui.settings.AppLanguage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class AiChatMessage(
@@ -27,6 +31,7 @@ data class AiChatMessage(
     val timestampMillis: Long = System.currentTimeMillis(),
     val isPrivacyRefusal: Boolean = false,
     val usedFallback: Boolean = false,
+    val photoUri: String? = null,
     val actions: List<AiGuidanceAction> = emptyList(),
     val followUpPrompts: List<String> = emptyList()
 )
@@ -34,6 +39,8 @@ data class AiChatMessage(
 data class AiAssistantUiState(
     val messages: List<AiChatMessage> = emptyList(),
     val inputText: String = "",
+    val pendingPhotoUri: String? = null,
+    val cameraError: String? = null,
     val isSending: Boolean = false,
     val faqCount: Int = 0,
     val amenitiesCount: Int = 0,
@@ -149,6 +156,22 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
         _uiState.update { it.copy(inputText = value) }
     }
 
+    fun onLivePhotoCaptured(uriString: String) {
+        _uiState.update { it.copy(pendingPhotoUri = uriString, cameraError = null) }
+    }
+
+    fun clearPendingPhoto() {
+        _uiState.update { it.copy(pendingPhotoUri = null) }
+    }
+
+    fun onCameraError(message: String?) {
+        _uiState.update { it.copy(cameraError = message) }
+    }
+
+    fun clearCameraError() {
+        _uiState.update { it.copy(cameraError = null) }
+    }
+
     fun clearConversation() {
         val lang = _uiState.value.languageCode
         _uiState.update {
@@ -162,7 +185,9 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
                         complaints = currentComplaints
                     )
                 ),
-                inputText = ""
+                inputText = "",
+                pendingPhotoUri = null,
+                cameraError = null
             )
         }
     }
@@ -170,10 +195,24 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
     fun sendMessage(promptOverride: String? = null) {
         val state = _uiState.value
         if (state.isSending) return
-        val textToSend = (promptOverride ?: state.inputText).trim()
-        if (textToSend.isEmpty()) return
+        val typedText = (promptOverride ?: state.inputText).trim()
+        val attachedPhotoUri = if (promptOverride == null) state.pendingPhotoUri else null
+        if (typedText.isEmpty() && attachedPhotoUri == null) return
 
-        val userTurn = AiChatMessage(text = textToSend, isUser = true)
+        val isUrdu = state.languageCode == AppLanguage.URDU.code
+        val displayText = if (typedText.isNotEmpty()) {
+            typedText
+        } else if (isUrdu) {
+            "براہ کرم اس لائیو تصویر کا معائنہ کریں اور اگلے مرحلے کی رہنمائی کریں۔"
+        } else {
+            "Please inspect this live photo and guide me on what to do next."
+        }
+
+        val userTurn = AiChatMessage(
+            text = displayText,
+            isUser = true,
+            photoUri = attachedPhotoUri
+        )
         val priorHistory = state.messages
             .drop(1) // Exclude synthetic welcome banner from model chat history
             .map { AiConversationTurn(isUser = it.isUser, text = it.text) }
@@ -182,6 +221,8 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
             it.copy(
                 messages = it.messages + userTurn,
                 inputText = if (promptOverride == null) "" else it.inputText,
+                pendingPhotoUri = if (promptOverride == null) null else it.pendingPhotoUri,
+                cameraError = null,
                 isSending = true
             )
         }
@@ -193,8 +234,13 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
             if (cachedAmenities.isEmpty()) {
                 cachedAmenities = KbAiAssistantService.loadSocietyAmenities(getApplication())
             }
+            val decodedBitmap = attachedPhotoUri?.let { uriStr ->
+                withContext(Dispatchers.IO) {
+                    LivePhotoCapture.decodeBitmapForAi(getApplication(), Uri.parse(uriStr))
+                }
+            }
             val result = KbAiAssistantService.generateReply(
-                query = textToSend,
+                query = displayText,
                 history = priorHistory,
                 resident = currentResident,
                 bills = currentBills,
@@ -204,7 +250,9 @@ class AiAssistantViewModel(application: Application) : AndroidViewModel(applicat
                 payments = currentPayments,
                 paymentSettings = currentPaymentSettings,
                 announcements = currentAnnouncements,
-                amenities = cachedAmenities
+                amenities = cachedAmenities,
+                photoBitmap = decodedBitmap,
+                hasPhotoAttachment = attachedPhotoUri != null
             )
             val botMessage = AiChatMessage(
                 text = result.text,

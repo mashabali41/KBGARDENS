@@ -128,11 +128,12 @@ internal fun ComplaintUrgencyChip(urgency: String?) {
 internal fun ComplaintCard(
     complaint: Complaint,
     showResidentAndPlot: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),

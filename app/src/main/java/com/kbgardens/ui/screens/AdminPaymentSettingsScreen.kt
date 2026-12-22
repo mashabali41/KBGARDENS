@@ -376,29 +376,12 @@ fun AdminPaymentSettingsScreen(
                 }
             }
 
-            Button(
-                onClick = { settingsViewModel.saveSettings(currentUser) },
-                enabled = !uiState.isSaving,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-            ) {
-                if (uiState.isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Save,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Save Payment Details")
-                }
-            }
+            KbMorphingProgressButton(
+                text = "Save Payment Details",
+                isLoading = uiState.isSaving,
+                icon = Icons.Default.Save,
+                onClick = { settingsViewModel.saveSettings(currentUser) }
+            )
 
             HorizontalDivider()
 

@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -244,51 +245,54 @@ fun AdminResidentPaymentsScreen(
                 onRefresh = paymentsViewModel::refresh,
                 modifier = Modifier.weight(1f)
             ) {
-                when {
-                    uiState.isLoading -> {
-                        ShimmerListPlaceholder(itemCount = 4, cardHeight = 136.dp)
-                    }
-                    filteredPayments.isEmpty() -> {
+                KbSkeletonHandoff(
+                    isLoading = uiState.isLoading,
+                    skeleton = { ShimmerListPlaceholder(itemCount = 4, cardHeight = 136.dp) }
+                ) {
+                    if (filteredPayments.isEmpty()) {
                         KbEmptyState(
                             icon = Icons.Default.Payments,
                             title = "No payment submissions",
                             message = "No payment submissions recorded for this resident under the current filter."
                         )
-                    }
-                    else -> {
+                    } else {
+                        val (tiltState, scrollTilt) = rememberKbScrollTiltState()
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .nestedScroll(tiltState.connection),
                             contentPadding = PaddingValues(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                        items(
-                            items = filteredPayments,
-                            key = { it.id ?: "${it.billId}_${it.submittedAt}" }
-                        ) { payment ->
-                            val isSettled = PaymentFormatters.isSettled(payment)
-                            PaymentSummaryCard(
-                                payment = payment,
-                                showResidentAndPlot = false,
-                                onClick = { paymentsViewModel.openPaymentPreview(payment) },
-                                onPreviewReceiptImage = { url -> fullScreenReceiptUrl = url },
-                                onDownloadPdf = if (isSettled) {
-                                    { paymentsViewModel.downloadReceipt(payment) }
-                                } else null,
-                                onSharePdf = if (isSettled) {
-                                    { paymentsViewModel.shareReceipt(payment) }
-                                } else null,
-                                actions = if (payment.status == Payment.STATUS_PENDING) {
-                                    {
-                                        OutlinedButton(onClick = { paymentsViewModel.openPaymentPreview(payment) }) {
-                                            Text("Review")
+                            items(
+                                items = filteredPayments,
+                                key = { it.id ?: "${it.billId}_${it.submittedAt}" }
+                            ) { payment ->
+                                val isSettled = PaymentFormatters.isSettled(payment)
+                                PaymentSummaryCard(
+                                    payment = payment,
+                                    showResidentAndPlot = false,
+                                    modifier = Modifier.kbVelocityTilt(scrollTilt),
+                                    onClick = { paymentsViewModel.openPaymentPreview(payment) },
+                                    onPreviewReceiptImage = { url -> fullScreenReceiptUrl = url },
+                                    onDownloadPdf = if (isSettled) {
+                                        { paymentsViewModel.downloadReceipt(payment) }
+                                    } else null,
+                                    onSharePdf = if (isSettled) {
+                                        { paymentsViewModel.shareReceipt(payment) }
+                                    } else null,
+                                    actions = if (payment.status == Payment.STATUS_PENDING) {
+                                        {
+                                            OutlinedButton(onClick = { paymentsViewModel.openPaymentPreview(payment) }) {
+                                                Text("Review")
+                                            }
                                         }
-                                    }
-                                } else null
-                            )
+                                    } else null
+                                )
+                            }
                         }
                     }
                 }
-            }
             }
         }
     }

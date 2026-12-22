@@ -260,6 +260,69 @@ class AiAndSmartFeaturesTest {
         assertTrue(actions.any { it.destination == AiGuidanceDestination.PAY_BILL && it.billId == "b_water" })
     }
 
+    @Test
+    fun aiAssistant_supportsLivePhotoGuidanceAndActions() {
+        val resident = User().apply {
+            uid = "uid_1"
+            name = "Sara Ali"
+            role = User.ROLE_RESIDENT
+            plotId = "St#1_P1"
+        }
+        val unpaidBill = bill("b_elec_1", "St#1_P1", Bill.TYPE_ELECTRICITY, "2026-12", 5200.0)
+
+        val instruction = KbAiAssistantService.buildSystemInstruction(
+            resident = resident,
+            bills = listOf(unpaidBill),
+            complaints = emptyList(),
+            faqDoc = KbAiAssistantService.parseFaqJson("{}"),
+            preferredLanguageCode = "en"
+        )
+        assertTrue(instruction.contains("LIVE PHOTO INSPECTION"))
+
+        val maintenanceFallback = KbAiAssistantService.buildGroundedFallbackReply(
+            query = "Please inspect this live photo of a broken pipe",
+            bills = listOf(unpaidBill),
+            complaints = emptyList(),
+            faqDoc = KbAiAssistantService.parseFaqJson("{}"),
+            urdu = false,
+            hasPhotoAttachment = true
+        )
+        assertTrue(maintenanceFallback.contains("YOLO11"))
+
+        val billingFallbackUrdu = KbAiAssistantService.buildGroundedFallbackReply(
+            query = "میری ادائیگی کی رسید دیکھیں",
+            bills = listOf(unpaidBill),
+            complaints = emptyList(),
+            faqDoc = KbAiAssistantService.parseFaqJson("{}"),
+            urdu = true,
+            hasPhotoAttachment = true
+        )
+        assertTrue(billingFallbackUrdu.contains("OCR"))
+
+        val photoActions = KbAiAssistantService.resolveGuidanceActions(
+            query = "Please inspect this live photo",
+            replyText = "Observed a visible water issue.",
+            bills = listOf(unpaidBill),
+            payments = emptyList(),
+            complaints = emptyList(),
+            urdu = false,
+            hasPhotoAttachment = true
+        )
+        assertTrue(photoActions.any { it.destination == AiGuidanceDestination.OPEN_COMPLAINTS })
+        assertTrue(photoActions.any { it.destination == AiGuidanceDestination.PAY_BILL && it.billId == "b_elec_1" })
+
+        val photoFollowUps = KbAiAssistantService.resolveFollowUpPrompts(
+            query = "Inspect live photo",
+            bills = listOf(unpaidBill),
+            payments = emptyList(),
+            complaints = emptyList(),
+            announcements = emptyList(),
+            urdu = false,
+            hasPhotoAttachment = true
+        )
+        assertTrue(photoFollowUps.any { it.contains("Complaints", ignoreCase = true) })
+    }
+
     private fun bill(
         id: String,
         plotId: String,
