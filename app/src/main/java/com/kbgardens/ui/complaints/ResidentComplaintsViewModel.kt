@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.firebase.FirebaseNetworkException
+import com.kbgardens.BuildConfig
 import com.kbgardens.data.model.Complaint
 import com.kbgardens.data.model.Plot
 import com.kbgardens.data.model.User
@@ -392,16 +393,58 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
     }
 
     private suspend fun analyzeWithFallback(uri: Uri, serverUrl: String): ComplaintVisionAnalysis {
-        if (serverUrl.isNotBlank()) {
+        val candidateUrls = buildCandidateYoloUrls(serverUrl)
+        var lastYoloError: Exception? = null
+        for (candidateUrl in candidateUrls) {
             try {
-                return visionClient.analyzePhoto(getApplication(), uri, serverUrl)
+                val result = visionClient.analyzePhoto(getApplication(), uri, candidateUrl)
+                if (candidateUrl != serverUrl) {
+                    visionClient.saveServerUrl(getApplication(), candidateUrl)
+                    _uiState.update { it.copy(visionServerUrl = candidateUrl) }
+                }
+                return result
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Fall back automatically to built-in Gemini Vision when YOLO server is unreachable.
+            } catch (e: Exception) {
+                lastYoloError = e
             }
         }
-        return ComplaintTriageHelper.analyzePhotoWithGemini(getApplication(), uri)
+
+        var geminiError: Exception? = null
+        try {
+            return ComplaintTriageHelper.analyzePhotoWithGemini(getApplication(), uri)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            geminiError = e
+        }
+
+        try {
+            ComplaintTriageHelper.analyzePhotoWithOnDeviceOcr(getApplication(), uri)?.let { ocrResult ->
+                return ocrResult
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Fall through to combined diagnostic error below.
+        }
+
+        throw IllegalStateException(
+            buildCombinedVisionFailureMessage(
+                attemptedUrl = candidateUrls.firstOrNull().orEmpty(),
+                yoloError = lastYoloError,
+                geminiError = geminiError
+            )
+        )
+    }
+
+    private fun buildCandidateYoloUrls(savedUrl: String): List<String> = buildList {
+        val primary = ComplaintVisionClient.normalizeBaseUrl(savedUrl)
+        if (primary.isNotEmpty()) add(primary)
+        val buildDefault = ComplaintVisionClient.normalizeBaseUrl(BuildConfig.YOLO_SERVER_URL)
+        if (buildDefault.isNotEmpty() && buildDefault != primary) {
+            add(buildDefault)
+        }
     }
 
     fun openComplaintDetail(complaintId: String) {
@@ -493,9 +536,34 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
             }
         }
 
+        internal fun buildCombinedVisionFailureMessage(
+            attemptedUrl: String,
+            yoloError: Exception?,
+            geminiError: Exception?
+        ): String {
+            val geminiMsg = geminiError?.localizedMessage?.trim().orEmpty()
+            val yoloMsg = yoloError?.localizedMessage?.trim().orEmpty()
+            val yoloPart = if (attemptedUrl.isNotBlank()) {
+                "YOLO server ($attemptedUrl) unreachable"
+            } else if (yoloMsg.isNotEmpty()) {
+                yoloMsg
+            } else {
+                "YOLO server not configured"
+            }
+            val geminiPart = when {
+                geminiMsg.contains("permission denied", ignoreCase = true) ->
+                    "Gemini AI denied (enable AI Logic in Firebase Console or connect local YOLO via Server URL)"
+                geminiMsg.isNotEmpty() ->
+                    "Gemini fallback failed ($geminiMsg)"
+                else -> "Gemini fallback unavailable"
+            }
+            return "$yoloPart; $geminiPart. You can still submit your complaint normally."
+        }
+
         internal fun mapVisionError(exception: Exception): String {
             val msg = exception.localizedMessage?.trim().orEmpty()
             return when {
+                msg.contains("You can still submit", ignoreCase = true) -> msg
                 msg.contains("not loaded", ignoreCase = true) ||
                     msg.contains("not found", ignoreCase = true) -> msg
                 msg.contains("Failed to connect", ignoreCase = true) ||

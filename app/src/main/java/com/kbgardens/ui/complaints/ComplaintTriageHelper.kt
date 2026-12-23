@@ -7,10 +7,14 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.kbgardens.data.model.Complaint
 import com.kbgardens.ui.common.LivePhotoCapture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -168,6 +172,58 @@ object ComplaintTriageHelper {
             summary = summary,
             guidanceTip = guidanceTip,
             isGeminiFallback = true
+        )
+    }
+
+    /**
+     * Third-tier completely on-device ML Kit OCR fallback used only when both YOLO11 and
+     * cloud Gemini Vision are unavailable. Returns null if no readable text is present.
+     */
+    suspend fun analyzePhotoWithOnDeviceOcr(
+        context: Context,
+        photoUri: Uri
+    ): ComplaintVisionAnalysis? = withContext(Dispatchers.IO) {
+        val startedNs = System.nanoTime()
+        val image = InputImage.fromFilePath(context, photoUri)
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val visionText = recognizer.process(image).await()
+        val elapsedMs = ((System.nanoTime() - startedNs) / 1_000_000.0).coerceAtLeast(1.0)
+        parseOcrPhotoAnalysis(visionText.text, elapsedMs)
+    }
+
+    internal fun parseOcrPhotoAnalysis(
+        rawText: String,
+        inferenceMs: Double = 0.0
+    ): ComplaintVisionAnalysis? {
+        val cleaned = rawText
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (cleaned.length < 8) return null
+
+        val triage = fallbackTriage(cleaned)
+        val excerpt = if (cleaned.length > 120) "${cleaned.take(117)}..." else cleaned
+        val label = "${ComplaintFormatters.categoryDisplayName(triage.suggestedCategory)} Document"
+        val detection = ComplaintVisionDetection(
+            classId = -1,
+            className = "ocr_text",
+            displayLabel = label,
+            confidence = 0.7,
+            category = triage.suggestedCategory,
+            urgency = triage.suggestedUrgency,
+            guidanceTip = triage.guidanceTip,
+            normalizedBbox = emptyList()
+        )
+        return ComplaintVisionAnalysis(
+            modelName = ComplaintVisionAnalysis.MODEL_ON_DEVICE_OCR,
+            imageWidth = 0,
+            imageHeight = 0,
+            inferenceMs = inferenceMs,
+            detections = listOf(detection),
+            suggestedCategory = triage.suggestedCategory,
+            suggestedUrgency = triage.suggestedUrgency,
+            summary = "On-device OCR read: \"$excerpt\"",
+            guidanceTip = triage.guidanceTip,
+            isGeminiFallback = false
         )
     }
 

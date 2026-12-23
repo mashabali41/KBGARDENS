@@ -691,10 +691,13 @@ private fun SubmitComplaintDialog(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = if (visionAnalysis.isGeminiFallback) {
-                                            "Gemini AI Vision (${visionAnalysis.inferenceMs.toInt()} ms) • YOLO fallback"
-                                        } else {
-                                            "YOLO11 Vision (${visionAnalysis.inferenceMs.toInt()} ms)"
+                                        text = when {
+                                            visionAnalysis.isGeminiFallback ->
+                                                "Gemini AI Vision (${visionAnalysis.inferenceMs.toInt()} ms) • YOLO fallback"
+                                            visionAnalysis.isOnDeviceOcrFallback ->
+                                                "On-Device OCR Scan (${visionAnalysis.inferenceMs.toInt()} ms)"
+                                            else ->
+                                                "YOLO11 Vision (${visionAnalysis.inferenceMs.toInt()} ms)"
                                         },
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.onPrimaryContainer

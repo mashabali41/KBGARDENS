@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -8,6 +10,17 @@ plugins {
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
+
+val localProps = Properties().apply {
+    val localFile = rootProject.file("local.properties")
+    if (localFile.exists()) {
+        localFile.inputStream().use { load(it) }
+    }
+}
+val debugYoloServerUrl = localProps.getProperty("YOLO_SERVER_URL")
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "http://10.0.2.2:8000"
 
 android {
     namespace = "com.kbgardens"
@@ -27,7 +40,8 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("String", "YOLO_SERVER_URL", "\"http://10.0.2.2:8000\"")
+            val escapedYoloUrl = debugYoloServerUrl.replace("\"", "\\\"")
+            buildConfigField("String", "YOLO_SERVER_URL", "\"$escapedYoloUrl\"")
         }
         release {
             buildConfigField("String", "YOLO_SERVER_URL", "\"\"")

@@ -28,19 +28,22 @@ data class ComplaintVisionAnalysis(
     val guidanceTip: String = "",
     val isGeminiFallback: Boolean = false
 ) {
+    val isOnDeviceOcrFallback: Boolean
+        get() = modelName == MODEL_ON_DEVICE_OCR
+
     fun toTriageSuggestion(): ComplaintTriageSuggestion? {
         val category = suggestedCategory?.takeIf { it in ComplaintFormatters.CATEGORIES } ?: return null
         val urgency = suggestedUrgency?.takeIf { it in ComplaintFormatters.URGENCIES }
             ?: Complaint.URGENCY_MEDIUM
-        val resolvedSource = if (isGeminiFallback) {
-            ComplaintTriageSuggestion.SOURCE_GEMINI
-        } else {
-            SOURCE_YOLO
+        val resolvedSource = when {
+            isGeminiFallback -> ComplaintTriageSuggestion.SOURCE_GEMINI
+            isOnDeviceOcrFallback -> ComplaintTriageSuggestion.SOURCE_ON_DEVICE
+            else -> SOURCE_YOLO
         }
-        val defaultSummary = if (isGeminiFallback) {
-            "Detected via Gemini AI Vision."
-        } else {
-            "Detected via YOLO11 image analysis."
+        val defaultSummary = when {
+            isGeminiFallback -> "Detected via Gemini AI Vision."
+            isOnDeviceOcrFallback -> "Extracted via on-device ML Kit OCR."
+            else -> "Detected via YOLO11 image analysis."
         }
         return ComplaintTriageSuggestion(
             suggestedCategory = category,
@@ -56,5 +59,6 @@ data class ComplaintVisionAnalysis(
     companion object {
         const val SOURCE_YOLO = "YOLO11_VISION"
         const val MODEL_GEMINI_VISION = "gemini-2.5-flash"
+        const val MODEL_ON_DEVICE_OCR = "mlkit-on-device-ocr"
     }
 }

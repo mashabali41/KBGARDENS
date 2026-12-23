@@ -184,4 +184,29 @@ class ComplaintsLogicTest {
         assertEquals(Complaint.URGENCY_HIGH, triage.suggestedUrgency)
         assertEquals(ComplaintTriageSuggestion.SOURCE_GEMINI, triage.source)
     }
+
+    @Test
+    fun triageHelper_parsesOnDeviceOcrFallbackAndCombinedDiagnostics() {
+        assertNull(ComplaintTriageHelper.parseOcrPhotoAnalysis("abc", inferenceMs = 10.0))
+
+        val ocrAnalysis = ComplaintTriageHelper.parseOcrPhotoAnalysis(
+            rawText = "Sui Gas meter leak notice outside Plot 4 Street 2",
+            inferenceMs = 45.0
+        )
+        assertNotNull(ocrAnalysis)
+        assertTrue(ocrAnalysis!!.isOnDeviceOcrFallback)
+        assertEquals(Complaint.CATEGORY_GAS, ocrAnalysis.suggestedCategory)
+        val ocrTriage = ocrAnalysis.toTriageSuggestion()
+        assertNotNull(ocrTriage)
+        assertEquals(ComplaintTriageSuggestion.SOURCE_ON_DEVICE, ocrTriage!!.source)
+
+        val err = ResidentComplaintsViewModel.buildCombinedVisionFailureMessage(
+            attemptedUrl = "http://172.16.10.186:8000",
+            yoloError = IllegalStateException("Failed to connect"),
+            geminiError = IllegalStateException("Permission denied on the service.")
+        )
+        assertTrue(err.contains("http://172.16.10.186:8000"))
+        assertTrue(err.contains("Firebase Console"))
+        assertTrue(err.contains("You can still submit your complaint normally."))
+    }
 }
