@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -141,7 +143,9 @@ fun ResidentHomeScreen(
                         isCurrentlyDark = isCurrentlyDark,
                         onToggleLanguage = appPreferencesViewModel::toggleLanguage,
                         onToggleTheme = { appPreferencesViewModel.toggleDarkMode(isCurrentlyDark) },
-                        onOpenSettingsDialog = { showAppearanceDialog = true }
+                        onOpenSettingsDialog = { showAppearanceDialog = true },
+                        onSelectLanguage = appPreferencesViewModel::setLanguage,
+                        onSelectThemeMode = appPreferencesViewModel::setThemeMode
                     )
                     IconButton(onClick = { showSignOutDialog = true }) {
                         Icon(
@@ -169,9 +173,11 @@ fun ResidentHomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            val (tiltState, scrollTilt) = rememberKbScrollTiltState()
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .nestedScroll(tiltState.connection)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -181,12 +187,72 @@ fun ResidentHomeScreen(
                 subtitle = currentUser?.email ?: "Khuda Bakhsh Housing Project • Near DHA Phase 6",
                 badgeText = currentUser?.plotId?.takeIf { it.isNotBlank() }?.let { "Assigned Plot: $it" }
                     ?: "Verified Resident",
-                icon = Icons.Default.Home
+                icon = Icons.Default.Home,
+                modifier = Modifier.kbVelocityTilt(scrollTilt)
             )
+
+            // Quick AI Assistant launch pill
+            Surface(
+                onClick = onOpenAiAssistant,
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+                shadowElevation = 2.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .kbMagnetic(maxPullDp = 5.dp)
+                    .kbVelocityTilt(scrollTilt)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = kbString(R.string.open_ai_assistant),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = kbString(R.string.ai_assistant_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
 
             // Live Billing Dashboard Summary
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .kbVelocityTilt(scrollTilt),
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface
@@ -334,6 +400,7 @@ fun ResidentHomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
+                                .kbMagnetic()
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Payment,
@@ -469,12 +536,13 @@ fun ResidentHomeScreen(
 
             KbSectionHeader(title = kbString(R.string.society_announcements))
 
-            when {
-                announcementsUiState.isLoading -> {
+            KbSkeletonHandoff(
+                isLoading = announcementsUiState.isLoading,
+                skeleton = {
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(88.dp),
+                            .height(96.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
                         ),
@@ -488,15 +556,17 @@ fun ResidentHomeScreen(
                         }
                     }
                 }
-                announcementsUiState.announcements.isEmpty() -> {
+            ) {
+                if (announcementsUiState.announcements.isEmpty()) {
                     PlaceholderModuleCard(
                         title = "No Announcements Yet",
                         description = kbString(R.string.empty_announcements)
                     )
-                }
-                else -> {
-                    announcementsUiState.announcements.take(5).forEach { announcement ->
-                        AnnouncementCard(announcement = announcement)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        announcementsUiState.announcements.take(5).forEach { announcement ->
+                            AnnouncementCard(announcement = announcement)
+                        }
                     }
                 }
             }

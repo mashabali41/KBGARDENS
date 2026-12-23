@@ -104,13 +104,32 @@ open class ComplaintVisionClient {
         internal fun isValidServerUrl(rawUrl: String?): Boolean {
             val trimmed = normalizeBaseUrl(rawUrl)
             if (trimmed.isEmpty()) return true
-            val lower = trimmed.lowercase()
-            if (lower.startsWith("https://")) {
-                return lower.length > "https://".length
+            val parsed = try {
+                URL(trimmed)
+            } catch (_: Exception) {
+                return false
             }
-            return lower.startsWith("http://localhost") ||
-                lower.startsWith("http://127.0.0.1") ||
-                lower.startsWith("http://10.0.2.2")
+            val protocol = parsed.protocol?.lowercase() ?: return false
+            val host = parsed.host?.lowercase()?.trim() ?: return false
+            if (host.isEmpty()) return false
+            if (protocol == "https") return true
+            if (protocol != "http") return false
+            return isLocalOrLanHost(host)
+        }
+
+        private fun isLocalOrLanHost(host: String): Boolean {
+            if (host == "localhost" || host == "127.0.0.1" || host == "10.0.2.2" || host.endsWith(".local")) {
+                return true
+            }
+            val parts = host.split(".")
+            if (parts.size != 4) return false
+            val octets = parts.map { it.toIntOrNull() ?: return false }
+            if (octets.any { it !in 0..255 }) return false
+            val first = octets[0]
+            val second = octets[1]
+            return first == 10 ||
+                (first == 192 && second == 168) ||
+                (first == 172 && second in 16..31)
         }
 
         internal fun parseVisionAnalysis(jsonText: String): ComplaintVisionAnalysis {
@@ -328,11 +347,13 @@ open class ComplaintVisionClient {
             idToken: String?,
             bodyJson: String
         ): String {
-            val conn = (URL(targetUrl).openConnection() as HttpURLConnection)
+            val url = URL(targetUrl)
+            val isLocalHost = url.host?.lowercase()?.let(::isLocalOrLanHost) == true
+            val conn = (url.openConnection() as HttpURLConnection)
             try {
                 conn.requestMethod = "POST"
-                conn.connectTimeout = 15_000
-                conn.readTimeout = 30_000
+                conn.connectTimeout = if (isLocalHost) 4_000 else 12_000
+                conn.readTimeout = if (isLocalHost) 20_000 else 30_000
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 conn.setRequestProperty("Accept", "application/json")

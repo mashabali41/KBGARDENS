@@ -51,6 +51,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -283,45 +286,139 @@ internal fun KbErrorState(
 }
 
 /**
- * Compact TopAppBar pill action for Language (EN/UR RTL) and Light/Dark appearance settings.
+ * Compact TopAppBar pill action with an origin-aware quick popover menu for Language (EN/UR RTL)
+ * and Light/Dark appearance settings.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LanguageAndThemeTopActions(
     preferences: AppPreferencesState,
     isCurrentlyDark: Boolean,
     onToggleLanguage: () -> Unit,
     onToggleTheme: () -> Unit,
-    onOpenSettingsDialog: () -> Unit
+    onOpenSettingsDialog: () -> Unit,
+    onSelectLanguage: ((AppLanguage) -> Unit)? = null,
+    onSelectThemeMode: ((AppThemeMode) -> Unit)? = null
 ) {
     val appearanceCd = kbString(R.string.appearance_language_title)
-    Surface(
-        onClick = onOpenSettingsDialog,
-        shape = RoundedCornerShape(50),
-        color = Color.White.copy(alpha = 0.16f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
-        modifier = Modifier
-            .padding(end = 2.dp)
-            .defaultMinSize(minHeight = 36.dp)
-            .semantics {
-                contentDescription = appearanceCd
-            }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box {
+        Surface(
+            onClick = {
+                if (onSelectLanguage != null && onSelectThemeMode != null) {
+                    menuExpanded = true
+                } else {
+                    onOpenSettingsDialog()
+                }
+            },
+            shape = RoundedCornerShape(50),
+            color = Color.White.copy(alpha = 0.16f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+            modifier = Modifier
+                .padding(end = 2.dp)
+                .defaultMinSize(minHeight = 36.dp)
+                .kbMagnetic(maxPullDp = 4.dp)
+                .semantics {
+                    contentDescription = appearanceCd
+                }
         ) {
-            Icon(
-                imageVector = if (isCurrentlyDark) Icons.Default.DarkMode else Icons.Default.LightMode,
-                contentDescription = null,
-                tint = KbCream,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = if (preferences.language == AppLanguage.URDU) "اردو" else "EN",
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = Color.White
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = if (isCurrentlyDark) Icons.Default.DarkMode else Icons.Default.LightMode,
+                    contentDescription = null,
+                    tint = KbCream,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (preferences.language == AppLanguage.URDU) "اردو" else "EN",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = Color.White
+                )
+            }
+        }
+
+        if (onSelectLanguage != null && onSelectThemeMode != null) {
+            KbOriginAwareMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                Text(
+                    text = kbString(R.string.appearance_language_title),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                HorizontalDivider()
+                Text(
+                    text = kbString(R.string.language_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = preferences.language == AppLanguage.ENGLISH,
+                        onClick = { onSelectLanguage(AppLanguage.ENGLISH) },
+                        leadingIcon = if (preferences.language == AppLanguage.ENGLISH) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        label = { Text(kbString(R.string.language_english)) }
+                    )
+                    FilterChip(
+                        selected = preferences.language == AppLanguage.URDU,
+                        onClick = { onSelectLanguage(AppLanguage.URDU) },
+                        leadingIcon = if (preferences.language == AppLanguage.URDU) {
+                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        label = { Text(kbString(R.string.language_urdu)) }
+                    )
+                }
+
+                HorizontalDivider()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = kbString(R.string.theme_dark),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    KbSquashSwitch(
+                        checked = isCurrentlyDark,
+                        onCheckedChange = { onToggleTheme() }
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = preferences.themeMode == AppThemeMode.SYSTEM,
+                        onClick = { onSelectThemeMode(AppThemeMode.SYSTEM) },
+                        label = { Text(kbString(R.string.theme_system)) }
+                    )
+                    FilterChip(
+                        selected = preferences.themeMode == AppThemeMode.LIGHT,
+                        onClick = { onSelectThemeMode(AppThemeMode.LIGHT) },
+                        label = { Text(kbString(R.string.theme_light)) }
+                    )
+                    FilterChip(
+                        selected = preferences.themeMode == AppThemeMode.DARK,
+                        onClick = { onSelectThemeMode(AppThemeMode.DARK) },
+                        label = { Text(kbString(R.string.theme_dark)) }
+                    )
+                }
+            }
         }
     }
 }
@@ -447,15 +544,12 @@ internal fun ConfirmSignOutDialog(
         title = { Text(kbString(R.string.sign_out_confirm_title)) },
         text = { Text(kbString(R.string.sign_out_confirm_body)) },
         confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
-                )
-            ) {
-                Text(kbString(R.string.cd_sign_out))
-            }
+            KbHoldToConfirmButton(
+                label = kbString(R.string.cd_sign_out),
+                holdHint = "Hold",
+                icon = Icons.AutoMirrored.Filled.Logout,
+                onConfirmed = onConfirm
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
@@ -586,7 +680,9 @@ internal fun KbQuickActionTile(
 ) {
     Card(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 122.dp),
+        modifier = modifier
+            .heightIn(min = 122.dp)
+            .kbMagnetic(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface

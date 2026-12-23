@@ -311,31 +311,23 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
                 visionError = null
             )
         }
-        if (_uiState.value.visionServerUrl.isNotBlank()) {
-            analyzePhoto(uri)
-        }
+        analyzePhoto(uri)
     }
 
     fun analyzeSelectedPhotoNow() {
         val uri = _uiState.value.selectedPhotoUri ?: return
-        if (_uiState.value.visionServerUrl.isBlank()) {
-            _uiState.update {
-                it.copy(visionError = "Configure a YOLO Vision Server URL to scan photos.")
-            }
-            return
-        }
         visionJob?.cancel()
         analyzePhoto(uri)
     }
 
     fun updateVisionServerUrl(rawUrl: String): String? {
         if (!ComplaintVisionClient.isValidServerUrl(rawUrl)) {
-            return "Enter a valid HTTPS URL (or http://10.0.2.2:8000 / http://127.0.0.1:8000 for local testing)."
+            return "Enter a valid HTTPS URL, LAN IP (e.g. http://192.168.1.10:8000), http://10.0.2.2:8000, or leave blank."
         }
         val saved = visionClient.saveServerUrl(getApplication(), rawUrl)
         _uiState.update { it.copy(visionServerUrl = saved, visionError = null) }
         val photoUri = _uiState.value.selectedPhotoUri
-        if (photoUri != null && saved.isNotBlank()) {
+        if (photoUri != null) {
             visionJob?.cancel()
             analyzePhoto(photoUri)
         }
@@ -344,11 +336,10 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
 
     private fun analyzePhoto(uri: Uri) {
         val serverUrl = _uiState.value.visionServerUrl
-        if (serverUrl.isBlank()) return
         visionJob = viewModelScope.launch {
             _uiState.update { it.copy(isAnalyzingPhoto = true, visionError = null) }
             try {
-                val analysis = visionClient.analyzePhoto(getApplication(), uri, serverUrl)
+                val analysis = analyzeWithFallback(uri, serverUrl)
                 val suggestion = analysis.toTriageSuggestion()
                 _uiState.update { state ->
                     if (state.selectedPhotoUri != uri) {
@@ -366,7 +357,8 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
                         }
                         val nextTriage = if (suggestion != null &&
                             (state.triageSuggestion == null ||
-                                state.triageSuggestion.source == ComplaintVisionAnalysis.SOURCE_YOLO)
+                                state.triageSuggestion.source == ComplaintVisionAnalysis.SOURCE_YOLO ||
+                                state.triageSuggestion.source == ComplaintTriageSuggestion.SOURCE_GEMINI)
                         ) {
                             suggestion
                         } else {
@@ -397,6 +389,19 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
                 }
             }
         }
+    }
+
+    private suspend fun analyzeWithFallback(uri: Uri, serverUrl: String): ComplaintVisionAnalysis {
+        if (serverUrl.isNotBlank()) {
+            try {
+                return visionClient.analyzePhoto(getApplication(), uri, serverUrl)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Fall back automatically to built-in Gemini Vision when YOLO server is unreachable.
+            }
+        }
+        return ComplaintTriageHelper.analyzePhotoWithGemini(getApplication(), uri)
     }
 
     fun openComplaintDetail(complaintId: String) {
@@ -496,10 +501,11 @@ class ResidentComplaintsViewModel @JvmOverloads constructor(
                 msg.contains("Failed to connect", ignoreCase = true) ||
                     msg.contains("ECONNREFUSED", ignoreCase = true) ||
                     msg.contains("ConnectException", ignoreCase = true) ||
-                    msg.contains("timeout", ignoreCase = true) ->
-                    "YOLO vision server unreachable. You can still submit your complaint normally."
-                msg.isNotEmpty() -> msg
-                else -> "Could not analyze photo with YOLO server."
+                    msg.contains("timeout", ignoreCase = true) ||
+                    msg.contains("timed out", ignoreCase = true) ->
+                    "YOLO vision server unreachable and AI photo scan timed out. You can still submit your complaint normally."
+                msg.isNotEmpty() -> "$msg You can still submit your complaint normally."
+                else -> "Could not analyze photo right now. You can still submit your complaint normally."
             }
         }
     }

@@ -173,6 +173,7 @@ internal fun BillSummaryCard(
     bill: Bill,
     showPlotLocation: Boolean,
     anomalyAlert: BillAnomalyAlert? = null,
+    modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     actions: (@Composable () -> Unit)? = null
 ) {
@@ -299,7 +300,7 @@ internal fun BillSummaryCard(
     if (onClick != null) {
         Card(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             border = border
@@ -308,7 +309,7 @@ internal fun BillSummaryCard(
         }
     } else {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             border = border

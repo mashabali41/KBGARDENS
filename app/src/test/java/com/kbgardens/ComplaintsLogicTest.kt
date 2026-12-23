@@ -3,6 +3,8 @@ package com.kbgardens
 import com.kbgardens.data.model.Complaint
 import com.kbgardens.ui.complaints.AdminComplaintsUiState
 import com.kbgardens.ui.complaints.AdminComplaintsViewModel
+import com.kbgardens.ui.complaints.ComplaintTriageHelper
+import com.kbgardens.ui.complaints.ComplaintTriageSuggestion
 import com.kbgardens.ui.complaints.ComplaintVisionAnalysis
 import com.kbgardens.ui.complaints.ComplaintVisionClient
 import com.kbgardens.ui.complaints.ResidentComplaintsUiState
@@ -109,6 +111,9 @@ class ComplaintsLogicTest {
             ComplaintVisionClient.normalizeBaseUrl("https://kb-vision.onrender.com/health")
         )
         assertTrue(ComplaintVisionClient.isValidServerUrl("http://10.0.2.2:8000"))
+        assertTrue(ComplaintVisionClient.isValidServerUrl("http://192.168.1.25:8000"))
+        assertTrue(ComplaintVisionClient.isValidServerUrl("http://172.16.4.12:8000"))
+        assertTrue(ComplaintVisionClient.isValidServerUrl("http://kb-vision.local:8000"))
         assertTrue(ComplaintVisionClient.isValidServerUrl("https://kb-vision.onrender.com"))
         assertFalse(ComplaintVisionClient.isValidServerUrl("http://example.com"))
     }
@@ -151,5 +156,32 @@ class ComplaintsLogicTest {
         assertEquals(Complaint.CATEGORY_ROAD, triage!!.suggestedCategory)
         assertEquals(Complaint.URGENCY_MEDIUM, triage.suggestedUrgency)
         assertEquals(ComplaintVisionAnalysis.SOURCE_YOLO, triage.source)
+    }
+
+    @Test
+    fun triageHelper_parsesGeminiPhotoVisionFallbackResponse() {
+        val raw = """
+            ```json
+            {
+              "category": "WATER",
+              "urgency": "HIGH",
+              "issueLabel": "Water Pipe Leak",
+              "summary": "Water is leaking steadily from a joint near the boundary wall.",
+              "guidanceTip": "Shut off the plot valve if safe before plumbers arrive."
+            }
+            ```
+        """.trimIndent()
+
+        val analysis = ComplaintTriageHelper.parsePhotoVisionResponse(raw, inferenceMs = 420.0)
+        assertTrue(analysis.isGeminiFallback)
+        assertEquals(ComplaintVisionAnalysis.MODEL_GEMINI_VISION, analysis.modelName)
+        assertEquals(1, analysis.detections.size)
+        assertEquals("Water Pipe Leak", analysis.detections.first().displayLabel)
+
+        val triage = analysis.toTriageSuggestion()
+        assertNotNull(triage)
+        assertEquals(Complaint.CATEGORY_WATER, triage!!.suggestedCategory)
+        assertEquals(Complaint.URGENCY_HIGH, triage.suggestedUrgency)
+        assertEquals(ComplaintTriageSuggestion.SOURCE_GEMINI, triage.source)
     }
 }

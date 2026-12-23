@@ -25,17 +25,28 @@ data class ComplaintVisionAnalysis(
     val suggestedCategory: String?,
     val suggestedUrgency: String?,
     val summary: String,
-    val guidanceTip: String = ""
+    val guidanceTip: String = "",
+    val isGeminiFallback: Boolean = false
 ) {
     fun toTriageSuggestion(): ComplaintTriageSuggestion? {
         val category = suggestedCategory?.takeIf { it in ComplaintFormatters.CATEGORIES } ?: return null
         val urgency = suggestedUrgency?.takeIf { it in ComplaintFormatters.URGENCIES }
             ?: Complaint.URGENCY_MEDIUM
+        val resolvedSource = if (isGeminiFallback) {
+            ComplaintTriageSuggestion.SOURCE_GEMINI
+        } else {
+            SOURCE_YOLO
+        }
+        val defaultSummary = if (isGeminiFallback) {
+            "Detected via Gemini AI Vision."
+        } else {
+            "Detected via YOLO11 image analysis."
+        }
         return ComplaintTriageSuggestion(
             suggestedCategory = category,
             suggestedUrgency = urgency,
-            reason = summary.ifBlank { "Detected via YOLO11 image analysis." },
-            source = SOURCE_YOLO,
+            reason = summary.ifBlank { defaultSummary },
+            source = resolvedSource,
             guidanceTip = guidanceTip.ifBlank {
                 ComplaintTriageHelper.defaultGuidanceTip(category, urgency)
             }
@@ -44,5 +55,6 @@ data class ComplaintVisionAnalysis(
 
     companion object {
         const val SOURCE_YOLO = "YOLO11_VISION"
+        const val MODEL_GEMINI_VISION = "gemini-2.5-flash"
     }
 }

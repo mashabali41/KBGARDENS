@@ -376,6 +376,7 @@ fun BillDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
+                        .kbMagnetic()
                 ) {
                     Icon(
                         imageVector = Icons.Default.Payment,

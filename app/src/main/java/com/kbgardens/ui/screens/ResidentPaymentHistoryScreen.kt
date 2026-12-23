@@ -42,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -205,58 +206,64 @@ fun ResidentPaymentHistoryScreen(
                 onRefresh = residentPaymentsViewModel::refresh,
                 modifier = Modifier.weight(1f)
             ) {
-                when {
-                    uiState.isLoading -> {
-                        ShimmerListPlaceholder(itemCount = 4, cardHeight = 136.dp)
-                    }
-                    uiState.errorMessage != null -> {
-                        KbErrorState(
-                            message = uiState.errorMessage.orEmpty(),
-                            onRetry = residentPaymentsViewModel::refresh
-                        )
-                    }
-                    uiState.filteredPayments.isEmpty() -> {
-                        KbEmptyState(
-                            icon = Icons.Default.History,
-                            title = "Payment History",
-                            message = if (uiState.historyStatusFilter == ResidentPaymentsUiState.FILTER_ALL) {
-                                "No payment submissions yet. Tap \"Pay Now\" on an unpaid bill to submit one."
-                            } else {
-                                "No ${uiState.historyStatusFilter} payments."
-                            }
-                        )
-                    }
-                    else -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(
-                                items = uiState.filteredPayments,
-                                key = { it.id ?: "${it.billId}_${it.submittedAt}" }
-                            ) { payment ->
-                                val isSettled = PaymentFormatters.isSettled(payment)
-                                PaymentSummaryCard(
-                                    payment = payment,
-                                    showResidentAndPlot = false,
-                                    onPreviewReceiptImage = { url -> previewReceiptUrl = url },
-                                    onDownloadPdf = if (isSettled) {
-                                        { residentPaymentsViewModel.downloadPdfReceipt(payment) }
-                                    } else null,
-                                    onSharePdf = if (isSettled) {
-                                        { residentPaymentsViewModel.sharePdfReceipt(payment) }
-                                    } else null,
-                                    actions = if (isSettled) {
-                                        {
-                                            TextButton(
-                                                onClick = { residentPaymentsViewModel.openPdfReceipt(payment) }
-                                            ) {
-                                                Text("Open PDF")
+                KbSkeletonHandoff(
+                    isLoading = uiState.isLoading,
+                    skeleton = { ShimmerListPlaceholder(itemCount = 4, cardHeight = 136.dp) }
+                ) {
+                    when {
+                        uiState.errorMessage != null -> {
+                            KbErrorState(
+                                message = uiState.errorMessage.orEmpty(),
+                                onRetry = residentPaymentsViewModel::refresh
+                            )
+                        }
+                        uiState.filteredPayments.isEmpty() -> {
+                            KbEmptyState(
+                                icon = Icons.Default.History,
+                                title = "Payment History",
+                                message = if (uiState.historyStatusFilter == ResidentPaymentsUiState.FILTER_ALL) {
+                                    "No payment submissions yet. Tap \"Pay Now\" on an unpaid bill to submit one."
+                                } else {
+                                    "No ${uiState.historyStatusFilter} payments."
+                                }
+                            )
+                        }
+                        else -> {
+                            val (tiltState, scrollTilt) = rememberKbScrollTiltState()
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(tiltState.connection),
+                                contentPadding = PaddingValues(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    items = uiState.filteredPayments,
+                                    key = { it.id ?: "${it.billId}_${it.submittedAt}" }
+                                ) { payment ->
+                                    val isSettled = PaymentFormatters.isSettled(payment)
+                                    PaymentSummaryCard(
+                                        payment = payment,
+                                        showResidentAndPlot = false,
+                                        modifier = Modifier.kbVelocityTilt(scrollTilt),
+                                        onPreviewReceiptImage = { url -> previewReceiptUrl = url },
+                                        onDownloadPdf = if (isSettled) {
+                                            { residentPaymentsViewModel.downloadPdfReceipt(payment) }
+                                        } else null,
+                                        onSharePdf = if (isSettled) {
+                                            { residentPaymentsViewModel.sharePdfReceipt(payment) }
+                                        } else null,
+                                        actions = if (isSettled) {
+                                            {
+                                                TextButton(
+                                                    onClick = { residentPaymentsViewModel.openPdfReceipt(payment) }
+                                                ) {
+                                                    Text("Open PDF")
+                                                }
                                             }
-                                        }
-                                    } else null
-                                )
+                                        } else null
+                                    )
+                                }
                             }
                         }
                     }

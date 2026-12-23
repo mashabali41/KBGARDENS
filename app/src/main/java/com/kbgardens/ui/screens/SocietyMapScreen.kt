@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -260,75 +261,88 @@ fun SocietyMapScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Filter & quick-legend bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // Filter & quick-amenity bar wrapped in subtle tonal surface
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 1.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                FilterChip(
-                    selected = uiState.filterMode == MapFilterMode.ALL,
-                    onClick = { mapViewModel.onFilterModeSelected(MapFilterMode.ALL) },
-                    label = { Text("All") }
-                )
-                FilterChip(
-                    selected = uiState.filterMode == MapFilterMode.AMENITIES_ONLY,
-                    onClick = { mapViewModel.onFilterModeSelected(MapFilterMode.AMENITIES_ONLY) },
-                    label = { Text("Amenities (${uiState.amenities.size})") }
-                )
-                FilterChip(
-                    selected = uiState.filterMode == MapFilterMode.FOR_SALE_ONLY,
-                    onClick = { mapViewModel.onFilterModeSelected(MapFilterMode.FOR_SALE_ONLY) },
-                    label = { Text("For Sale (${uiState.forSalePlotsCount})") }
-                )
-                if (uiState.isAdmin) {
-                    FilterChip(
-                        selected = uiState.filterMode == MapFilterMode.ALL_PLOTS,
-                        onClick = { mapViewModel.onFilterModeSelected(MapFilterMode.ALL_PLOTS) },
-                        label = { Text("All Plots (${uiState.plots.size})") }
-                    )
-                }
-            }
-
-            // Quick amenity selector row
-            if (uiState.amenities.isNotEmpty() && uiState.filterMode != MapFilterMode.FOR_SALE_ONLY) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(bottom = 8.dp)
                 ) {
-                    uiState.amenities.forEach { amenity ->
-                        Surface(
-                            onClick = { mapViewModel.selectAmenity(amenity) },
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = uiState.filterMode == MapFilterMode.ALL,
+                            onClick = { mapViewModel.onFilterModeSelected(MapFilterMode.ALL) },
+                            label = { Text("All") }
+                        )
+                        FilterChip(
+                            selected = uiState.filterMode == MapFilterMode.AMENITIES_ONLY,
+                            onClick = { mapViewModel.onFilterModeSelected(MapFilterMode.AMENITIES_ONLY) },
+                            label = { Text("Amenities (${uiState.amenities.size})") }
+                        )
+                        FilterChip(
+                            selected = uiState.filterMode == MapFilterMode.FOR_SALE_ONLY,
+                            onClick = { mapViewModel.onFilterModeSelected(MapFilterMode.FOR_SALE_ONLY) },
+                            label = { Text("For Sale (${uiState.forSalePlotsCount})") }
+                        )
+                        if (uiState.isAdmin) {
+                            FilterChip(
+                                selected = uiState.filterMode == MapFilterMode.ALL_PLOTS,
+                                onClick = { mapViewModel.onFilterModeSelected(MapFilterMode.ALL_PLOTS) },
+                                label = { Text("All Plots (${uiState.plots.size})") }
+                            )
+                        }
+                    }
+
+                    // Quick amenity selector row
+                    if (uiState.amenities.isNotEmpty() && uiState.filterMode != MapFilterMode.FOR_SALE_ONLY) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = amenityIcon(amenity.type),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = shortAmenityLabel(amenity),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
+                            uiState.amenities.forEach { amenity ->
+                                Surface(
+                                    onClick = { mapViewModel.selectAmenity(amenity) },
+                                    shape = MaterialTheme.shapes.small,
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = amenityIcon(amenity.type),
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = shortAmenityLabel(amenity),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             when {
                 uiState.isLoading -> {
@@ -505,57 +519,92 @@ fun SocietyMapScreen(
                             }
                         }
 
-                        // Zoom controls overlay
-                        Column(
+                        // Unified zoom pill toolbar overlay
+                        Surface(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            tonalElevation = 4.dp,
+                            shadowElevation = 6.dp,
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                            )
                         ) {
-                            SmallFloatingActionButton(
-                                onClick = {
-                                    zoomScale = (zoomScale * 1.4f).coerceIn(1f, 4.5f)
-                                },
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                contentColor = MaterialTheme.colorScheme.primary,
-                                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Icon(imageVector = Icons.Default.Add, contentDescription = "Zoom In")
-                            }
-                            SmallFloatingActionButton(
-                                onClick = {
-                                    val next = (zoomScale / 1.4f).coerceIn(1f, 4.5f)
-                                    zoomScale = next
-                                    if (next <= 1.01f) panOffset = Offset.Zero
-                                },
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                contentColor = MaterialTheme.colorScheme.primary,
-                                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp)
-                            ) {
-                                Icon(imageVector = Icons.Default.Remove, contentDescription = "Zoom Out")
-                            }
-                            if (zoomScale > 1.05f || panOffset != Offset.Zero) {
-                                SmallFloatingActionButton(
+                                IconButton(
                                     onClick = {
-                                        zoomScale = 1f
-                                        panOffset = Offset.Zero
+                                        zoomScale = (zoomScale * 1.4f).coerceIn(1f, 4.5f)
                                     },
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 3.dp)
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .kbMagnetic(maxPullDp = 3.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.CenterFocusStrong,
-                                        contentDescription = "Reset Map View"
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = "Zoom In",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
                                     )
+                                }
+                                HorizontalDivider(
+                                    modifier = Modifier.width(24.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val next = (zoomScale / 1.4f).coerceIn(1f, 4.5f)
+                                        zoomScale = next
+                                        if (next <= 1.01f) panOffset = Offset.Zero
+                                    },
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .kbMagnetic(maxPullDp = 3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Remove,
+                                        contentDescription = "Zoom Out",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                if (zoomScale > 1.05f || panOffset != Offset.Zero) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.width(24.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            zoomScale = 1f
+                                            panOffset = Offset.Zero
+                                        },
+                                        modifier = Modifier
+                                            .size(42.dp)
+                                            .kbMagnetic(maxPullDp = 3.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CenterFocusStrong,
+                                            contentDescription = "Reset Map View",
+                                            tint = MaterialTheme.colorScheme.tertiary,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
 
                         // Zoom percentage indicator
                         Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            ),
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .padding(14.dp)
@@ -996,20 +1045,11 @@ private fun AdminManagePlotsSheetContent(
             text = "Manage Plots Available for Sale",
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
         )
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = onSearchQueryChanged,
-            placeholder = { Text("Search street (St#1), plot #, or status") },
-            leadingIcon = { Icon(imageVector = Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onSearchQueryChanged("") }) {
-                        Icon(imageVector = Icons.Default.Clear, contentDescription = "Clear")
-                    }
-                }
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+        KbExpandableSearchBar(
+            query = searchQuery,
+            onQueryChange = onSearchQueryChanged,
+            placeholder = "Search street (St#1), plot #, or status",
+            collapsedLabel = "Search plots..."
         )
         LazyColumn(
             modifier = Modifier.weight(1f),

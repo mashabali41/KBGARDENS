@@ -1,10 +1,14 @@
 package com.kbgardens.ui.complaints
 
+import android.content.Context
+import android.net.Uri
 import com.google.firebase.Firebase
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.kbgardens.data.model.Complaint
+import com.kbgardens.ui.common.LivePhotoCapture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,6 +75,100 @@ object ComplaintTriageHelper {
                 fallbackTriage(trimmed)
             }
         }
+    }
+
+    /**
+     * Analyzes a complaint photo directly with Gemini 2.5 Flash Vision via Firebase AI Logic.
+     * Used automatically when the external YOLO11 FastAPI server is unreachable.
+     */
+    suspend fun analyzePhotoWithGemini(
+        context: Context,
+        photoUri: Uri
+    ): ComplaintVisionAnalysis = withContext(Dispatchers.IO) {
+        val startedNs = System.nanoTime()
+        val bitmap = LivePhotoCapture.decodeBitmapForAi(context, photoUri)
+            ?: throw IllegalStateException("Unable to read selected photo for AI analysis.")
+
+        val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+            modelName = MODEL_NAME,
+            generationConfig = generationConfig {
+                temperature = 0.15f
+                maxOutputTokens = 280
+            }
+        )
+        val prompt = buildString {
+            appendLine("Inspect this housing society complaint photo for KB Gardens.")
+            appendLine("Identify the infrastructure, utility, sanitation, road, or safety issue shown.")
+            appendLine("Return ONLY valid JSON with keys: category, urgency, issueLabel, summary, guidanceTip.")
+            appendLine("Allowed category: WATER, ELECTRICITY, GAS, SEWERAGE, SECURITY, ROAD, OTHER")
+            appendLine("Allowed urgency: LOW, MEDIUM, HIGH, URGENT")
+            appendLine("issueLabel: short 2-3 word label (e.g. Water Leak, Pothole, Streetlight Damage, Garbage Overflow, Electrical Hazard, Sewerage Overflow).")
+            appendLine("summary: 1 concise sentence describing what is visible in the photo.")
+            appendLine("guidanceTip: 1 concise practical safety or submission tip.")
+        }
+        val imageContent = content("user") {
+            image(bitmap)
+            text(prompt)
+        }
+        val response = withTimeoutOrNull(18_000L) {
+            model.generateContent(imageContent)
+        } ?: throw IllegalStateException("Gemini Vision request timed out.")
+
+        val rawText = response.text?.trim().orEmpty()
+        if (rawText.isEmpty()) {
+            throw IllegalStateException("Gemini Vision returned an empty response.")
+        }
+        val elapsedMs = ((System.nanoTime() - startedNs) / 1_000_000.0).coerceAtLeast(1.0)
+        parsePhotoVisionResponse(rawText, elapsedMs)
+    }
+
+    internal fun parsePhotoVisionResponse(
+        rawText: String,
+        inferenceMs: Double = 0.0
+    ): ComplaintVisionAnalysis {
+        val summary = extractJsonField(rawText, "summary")
+            ?.takeIf { it.isNotBlank() }
+            ?: "Analyzed complaint photo with Gemini AI Vision."
+        val issueLabel = extractJsonField(rawText, "issueLabel")
+            ?.takeIf { it.isNotBlank() }
+            ?: "Detected Issue"
+        val fallback = fallbackTriage("$issueLabel $summary")
+        val category = extractJsonField(rawText, "category")
+            ?.uppercase()
+            ?.takeIf { it in ComplaintFormatters.CATEGORIES }
+            ?: ComplaintFormatters.CATEGORIES.firstOrNull { rawText.uppercase().contains(it) }
+            ?: fallback.suggestedCategory
+        val urgency = extractJsonField(rawText, "urgency")
+            ?.uppercase()
+            ?.takeIf { it in ComplaintFormatters.URGENCIES }
+            ?: ComplaintFormatters.URGENCIES.firstOrNull { rawText.uppercase().contains(it) }
+            ?: fallback.suggestedUrgency
+        val guidanceTip = extractJsonField(rawText, "guidanceTip")
+            ?.takeIf { it.isNotBlank() }
+            ?: defaultGuidanceTip(category, urgency)
+
+        val detection = ComplaintVisionDetection(
+            classId = -1,
+            className = issueLabel.lowercase().replace(Regex("\\s+"), "_"),
+            displayLabel = issueLabel,
+            confidence = 0.85,
+            category = category,
+            urgency = urgency,
+            guidanceTip = guidanceTip,
+            normalizedBbox = emptyList()
+        )
+        return ComplaintVisionAnalysis(
+            modelName = ComplaintVisionAnalysis.MODEL_GEMINI_VISION,
+            imageWidth = 0,
+            imageHeight = 0,
+            inferenceMs = inferenceMs,
+            detections = listOf(detection),
+            suggestedCategory = category,
+            suggestedUrgency = urgency,
+            summary = summary,
+            guidanceTip = guidanceTip,
+            isGeminiFallback = true
+        )
     }
 
     internal fun parseTriageResponse(

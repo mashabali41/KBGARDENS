@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -53,6 +56,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -66,6 +70,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +84,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -88,6 +94,7 @@ import com.kbgardens.R
 import com.kbgardens.data.model.Complaint
 import com.kbgardens.ui.complaints.ComplaintFormatters
 import com.kbgardens.ui.complaints.ComplaintTriageSuggestion
+import com.kbgardens.ui.common.rememberLivePhotoCaptureLauncher
 import com.kbgardens.ui.complaints.ComplaintVisionAnalysis
 import com.kbgardens.ui.complaints.ResidentComplaintsUiState
 import com.kbgardens.ui.complaints.ResidentComplaintsViewModel
@@ -249,58 +256,64 @@ fun ResidentComplaintsScreen(
                 onRefresh = complaintsViewModel::refresh,
                 modifier = Modifier.weight(1f)
             ) {
-                when {
-                    uiState.isLoading -> {
-                        ShimmerListPlaceholder(itemCount = 4, cardHeight = 120.dp)
-                    }
-                    uiState.currentUser?.plotId.isNullOrBlank() -> {
-                        KbEmptyState(
-                            icon = Icons.Default.ReportProblem,
-                            title = kbString(R.string.my_complaints_title),
-                            message = kbString(R.string.no_plot_assigned)
-                        )
-                    }
-                    uiState.errorMessage != null -> {
-                        KbErrorState(
-                            message = uiState.errorMessage.orEmpty(),
-                            onRetry = complaintsViewModel::refresh
-                        )
-                    }
-                    uiState.filteredComplaints.isEmpty() -> {
-                        KbEmptyState(
-                            icon = Icons.Default.ReportProblem,
-                            title = if (uiState.statusFilter == ResidentComplaintsUiState.FILTER_ALL) {
-                                kbString(R.string.empty_complaints_all)
-                            } else {
-                                "No ${uiState.statusFilter} complaints"
-                            },
-                            message = "Tap + to report an issue with Water, Electricity, Gas, Sewerage, Security, or Roads.",
-                            actionLabel = "Submit Complaint",
-                            onAction = complaintsViewModel::openCreateDialog
-                        )
-                    }
-                    else -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 4.dp,
-                                bottom = 88.dp
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            items(
-                                items = uiState.filteredComplaints,
-                                key = { it.id ?: "${it.category}_${it.createdAt}" }
-                            ) { complaint ->
-                                ComplaintCard(
-                                    complaint = complaint,
-                                    showResidentAndPlot = false,
-                                    onClick = {
-                                        complaint.id?.let(complaintsViewModel::openComplaintDetail)
-                                    }
-                                )
+                KbSkeletonHandoff(
+                    isLoading = uiState.isLoading,
+                    skeleton = { ShimmerListPlaceholder(itemCount = 4, cardHeight = 120.dp) }
+                ) {
+                    when {
+                        uiState.currentUser?.plotId.isNullOrBlank() -> {
+                            KbEmptyState(
+                                icon = Icons.Default.ReportProblem,
+                                title = kbString(R.string.my_complaints_title),
+                                message = kbString(R.string.no_plot_assigned)
+                            )
+                        }
+                        uiState.errorMessage != null -> {
+                            KbErrorState(
+                                message = uiState.errorMessage.orEmpty(),
+                                onRetry = complaintsViewModel::refresh
+                            )
+                        }
+                        uiState.filteredComplaints.isEmpty() -> {
+                            KbEmptyState(
+                                icon = Icons.Default.ReportProblem,
+                                title = if (uiState.statusFilter == ResidentComplaintsUiState.FILTER_ALL) {
+                                    kbString(R.string.empty_complaints_all)
+                                } else {
+                                    "No ${uiState.statusFilter} complaints"
+                                },
+                                message = "Tap + to report an issue with Water, Electricity, Gas, Sewerage, Security, or Roads.",
+                                actionLabel = "Submit Complaint",
+                                onAction = complaintsViewModel::openCreateDialog
+                            )
+                        }
+                        else -> {
+                            val (tiltState, scrollTilt) = rememberKbScrollTiltState()
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(tiltState.connection),
+                                contentPadding = PaddingValues(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 4.dp,
+                                    bottom = 88.dp
+                                ),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(
+                                    items = uiState.filteredComplaints,
+                                    key = { it.id ?: "${it.category}_${it.createdAt}" }
+                                ) { complaint ->
+                                    ComplaintCard(
+                                        complaint = complaint,
+                                        showResidentAndPlot = false,
+                                        modifier = Modifier.kbVelocityTilt(scrollTilt),
+                                        onClick = {
+                                            complaint.id?.let(complaintsViewModel::openComplaintDetail)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -335,23 +348,52 @@ private fun SubmitComplaintDialog(
     onDismiss: () -> Unit
 ) {
     var categoryExpanded by remember { mutableStateOf(false) }
+    var cameraError by remember { mutableStateOf<String?>(null) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
+            cameraError = null
             onPhotoSelected(uri)
         }
     }
 
-    AlertDialog(
+    val launchLiveCamera = rememberLivePhotoCaptureLauncher(
+        onPhotoCaptured = { uri ->
+            cameraError = null
+            onPhotoSelected(uri)
+        },
+        onError = { message ->
+            cameraError = message
+        }
+    )
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Submit Complaint") },
-        text = {
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Submit Complaint",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            )
             Column(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .imePadding()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -469,52 +511,52 @@ private fun SubmitComplaintDialog(
                 }
 
                 if (selectedPhotoUri == null) {
-                    Surface(
-                        onClick = {
-                            if (!isSubmitting) {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                )
-                            }
-                        },
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Attach Photo for YOLO11 AI Scan (Optional)",
+                            style = MaterialTheme.typography.labelLarge
+                        )
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                modifier = Modifier.size(38.dp)
+                            OutlinedButton(
+                                onClick = launchLiveCamera,
+                                enabled = !isSubmitting,
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.AddPhotoAlternate,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp)
+                                Icon(
+                                    imageVector = Icons.Default.PhotoCamera,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Live Camera")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
-                                }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Attach Photo (Optional)",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.primary
+                                },
+                                enabled = !isSubmitting,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AddPhotoAlternate,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Text(
-                                    text = "Supports YOLO11 auto-scan & compression",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Gallery")
                             }
+                        }
+                        if (!cameraError.isNullOrBlank()) {
+                            Text(
+                                text = cameraError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
                         }
                     }
                 } else {
@@ -633,7 +675,7 @@ private fun SubmitComplaintDialog(
                                     strokeWidth = 2.dp
                                 )
                                 Text(
-                                    text = "Analyzing photo with YOLO11...",
+                                    text = "Analyzing complaint photo with AI Vision...",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -649,7 +691,11 @@ private fun SubmitComplaintDialog(
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "YOLO11 Vision (${visionAnalysis.inferenceMs.toInt()} ms)",
+                                        text = if (visionAnalysis.isGeminiFallback) {
+                                            "Gemini AI Vision (${visionAnalysis.inferenceMs.toInt()} ms) • YOLO fallback"
+                                        } else {
+                                            "YOLO11 Vision (${visionAnalysis.inferenceMs.toInt()} ms)"
+                                        },
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
@@ -709,53 +755,73 @@ private fun SubmitComplaintDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onSubmit,
-                enabled = !isSubmitting
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
+                OutlinedButton(
+                    onClick = onDismiss,
+                    enabled = !isSubmitting,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Cancel")
+                }
+                Box(modifier = Modifier.weight(1.5f)) {
+                    KbMorphingProgressButton(
+                        text = "Submit",
+                        isLoading = isSubmitting,
+                        onClick = onSubmit,
+                        enabled = !isSubmitting,
+                        modifier = Modifier.fillMaxWidth()
                     )
-                } else {
-                    Text("Submit")
                 }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSubmitting) {
-                Text("Cancel")
-            }
         }
-    )
+    }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ResidentComplaintDetailDialog(
     complaint: Complaint,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = {
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(ComplaintFormatters.categoryDisplayName(complaint.category))
+                Text(
+                    text = ComplaintFormatters.categoryDisplayName(complaint.category),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
                 ComplaintStatusChip(status = complaint.status)
             }
-        },
-        text = {
+
             Column(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
-                    .imePadding()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -771,29 +837,40 @@ private fun ResidentComplaintDetailDialog(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(180.dp)
+                            .height(190.dp)
                             .clip(MaterialTheme.shapes.medium)
                     )
                 }
 
                 if (!complaint.adminRemarks.isNullOrBlank()) {
-                    Text(
-                        text = "Latest Reply: ${complaint.adminRemarks}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Latest Reply: ${complaint.adminRemarks}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
                 }
 
                 HorizontalDivider()
                 ComplaintStatusHistoryTimeline(history = complaint.statusHistory)
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
+
+            HorizontalDivider()
+
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text("Close")
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -811,7 +888,7 @@ private fun VisionServerUrlDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Set the FastAPI YOLO11 backend base URL. Use http://10.0.2.2:8000 on Android Emulator or an HTTPS URL for deployed servers.",
+                    text = "Set the FastAPI YOLO11 backend base URL. Use http://10.0.2.2:8000 on Emulator, http://<PC-WiFi-IP>:8000 on a physical phone, an HTTPS server URL, or leave blank to use built-in Gemini AI Vision.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
