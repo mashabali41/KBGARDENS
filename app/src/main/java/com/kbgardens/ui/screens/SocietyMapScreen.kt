@@ -983,21 +983,13 @@ private fun PlotDetailSheetContent(
                     enabled = !isSaving,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Button(
+                KbMorphingProgressButton(
+                    text = if (isForSale) "Update AVAILABLE_FOR_SALE Details" else "Mark AVAILABLE_FOR_SALE",
+                    isLoading = isSaving,
                     onClick = onMarkForSale,
                     enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (isSaving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text(if (isForSale) "Update AVAILABLE_FOR_SALE Details" else "Mark AVAILABLE_FOR_SALE")
-                    }
-                }
+                    buttonHeight = 48.dp
+                )
                 if (isForSale) {
                     OutlinedButton(
                         onClick = onMarkNotForSale,

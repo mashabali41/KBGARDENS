@@ -156,19 +156,12 @@ fun AdminResidentsScreen(
                         onConfirmed = residentsViewModel::confirmToggleActive
                     )
                 } else {
-                    Button(
+                    KbInlineLoadingButton(
+                        text = "Reactivate",
+                        isLoading = uiState.isSaving,
                         onClick = residentsViewModel::confirmToggleActive,
                         enabled = !uiState.isSaving
-                    ) {
-                        if (uiState.isSaving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text("Reactivate")
-                        }
-                    }
+                    )
                 }
             },
             dismissButton = {
@@ -744,20 +737,12 @@ private fun ResidentFormDialog(
             }
         },
         confirmButton = {
-            Button(
+            KbInlineLoadingButton(
+                text = if (formState.isEditing) "Save Changes" else "Create Resident",
+                isLoading = isSaving,
                 onClick = onSubmit,
                 enabled = !isSaving
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text(if (formState.isEditing) "Save Changes" else "Create Resident")
-                }
-            }
+            )
         },
         dismissButton = {
             TextButton(

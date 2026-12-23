@@ -1307,17 +1307,12 @@ private fun ListingFormDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onSubmit, enabled = !isSaving) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text(if (form.isEditing) "Save Changes" else "Publish")
-                }
-            }
+            KbInlineLoadingButton(
+                text = if (form.isEditing) "Save Changes" else "Publish",
+                isLoading = isSaving,
+                onClick = onSubmit,
+                enabled = !isSaving
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isSaving) {
@@ -1361,17 +1356,12 @@ private fun SendInquiryDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onSubmit, enabled = !isSaving) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text("Send Inquiry")
-                }
-            }
+            KbInlineLoadingButton(
+                text = "Send Inquiry",
+                isLoading = isSaving,
+                onClick = onSubmit,
+                enabled = !isSaving
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isSaving) {
@@ -1432,17 +1422,12 @@ private fun ManageInquiryDialog(
             }
         },
         confirmButton = {
-            Button(onClick = onSave, enabled = !isSaving) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text("Save Update")
-                }
-            }
+            KbInlineLoadingButton(
+                text = "Save Update",
+                isLoading = isSaving,
+                onClick = onSave,
+                enabled = !isSaving
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isSaving) {

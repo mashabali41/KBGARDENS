@@ -747,20 +747,12 @@ private fun SingleBillFormDialog(
             }
         },
         confirmButton = {
-            Button(
+            KbInlineLoadingButton(
+                text = if (form.isEditing) "Save Changes" else "Create Bill",
+                isLoading = isSaving,
                 onClick = onSubmit,
                 enabled = !isSaving
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text(if (form.isEditing) "Save Changes" else "Create Bill")
-                }
-            }
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isSaving) {
@@ -948,20 +940,12 @@ private fun BulkBillFormDialog(
             }
         },
         confirmButton = {
-            Button(
+            KbInlineLoadingButton(
+                text = "Create (${targetPlots.size})",
+                isLoading = isSaving,
                 onClick = onSubmit,
                 enabled = !isSaving
-            ) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text("Create (${targetPlots.size})")
-                }
-            }
+            )
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !isSaving) {

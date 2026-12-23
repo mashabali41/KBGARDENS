@@ -763,28 +763,16 @@ private fun OnlineGatewayTabContent(
                     }
                 }
 
-                OutlinedButton(
+                KbMorphingProgressButton(
+                    text = "Check Payment Status",
+                    loadingText = "Checking Gateway Status...",
+                    isLoading = isCheckingStatus,
                     onClick = onCheckStatus,
                     enabled = !isCheckingStatus,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                ) {
-                    if (isCheckingStatus) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isCheckingStatus) "Checking Gateway Status..." else "Check Payment Status")
-                }
+                    icon = Icons.Default.Refresh,
+                    outlined = true,
+                    buttonHeight = 48.dp
+                )
 
                 val checkoutUrl = activePayment?.checkoutUrl
                 if (!checkoutUrl.isNullOrBlank()) {

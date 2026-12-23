@@ -563,28 +563,15 @@ internal fun AdminPaymentReviewDialog(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Reject")
                         }
-                        Button(
-                            onClick = onApprove,
-                            enabled = !isProcessing,
-                            modifier = Modifier
-                                .weight(1.4f)
-                                .kbMagnetic(enabled = !isProcessing)
-                        ) {
-                            if (isProcessing) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    strokeWidth = 2.dp
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Approve")
-                            }
+                        Box(modifier = Modifier.weight(1.4f)) {
+                            KbMorphingProgressButton(
+                                text = "Approve",
+                                isLoading = isProcessing,
+                                onClick = onApprove,
+                                enabled = !isProcessing,
+                                icon = Icons.Default.Check,
+                                buttonHeight = 46.dp
+                            )
                         }
                     }
                 }

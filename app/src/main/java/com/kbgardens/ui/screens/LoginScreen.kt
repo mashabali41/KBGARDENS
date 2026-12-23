@@ -369,20 +369,12 @@ private fun ForgotPasswordDialog(
             }
         },
         confirmButton = {
-            Button(
+            KbInlineLoadingButton(
+                text = "Send Reset Email",
+                isLoading = isSending,
                 onClick = onSend,
                 enabled = !isSending
-            ) {
-                if (isSending) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Text("Send Reset Email")
-                }
-            }
+            )
         },
         dismissButton = {
             TextButton(

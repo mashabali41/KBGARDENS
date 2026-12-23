@@ -291,20 +291,12 @@ fun AdminAnnouncementsScreen(
                 }
             },
             confirmButton = {
-                Button(
+                KbInlineLoadingButton(
+                    text = "Publish",
+                    isLoading = uiState.isSubmitting,
                     onClick = { announcementsViewModel.publishAnnouncement(currentUser) },
                     enabled = !uiState.isSubmitting
-                ) {
-                    if (uiState.isSubmitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Text("Publish")
-                    }
-                }
+                )
             },
             dismissButton = {
                 TextButton(

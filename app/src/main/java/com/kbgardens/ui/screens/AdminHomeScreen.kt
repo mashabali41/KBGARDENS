@@ -313,20 +313,14 @@ fun AdminHomeScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onTertiaryContainer
                     )
-                    OutlinedButton(
+                    KbInlineLoadingButton(
+                        text = "Verify / Seed Plots",
+                        loadingText = "Verifying Plots...",
+                        isLoading = isSeedingPlots,
                         onClick = onSeedPlots,
                         enabled = !isSeedingPlots,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    ) {
-                        if (isSeedingPlots) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text("Verify / Seed Plots")
-                        }
-                    }
+                        outlined = true
+                    )
                 }
             }
         }
