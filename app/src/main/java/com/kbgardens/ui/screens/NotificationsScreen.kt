@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -47,20 +49,25 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,11 +122,41 @@ fun NotificationsScreen(
 ) {
     val uiState by notificationsViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var showClearConfirmDialog by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {
         notificationsViewModel.refreshPermissionState()
+    }
+
+    if (showClearConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirmDialog = false },
+            title = { Text(kbString(R.string.clear_all_notifications)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "Hold below to permanently clear all notifications from this device.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    KbHoldToConfirmButton(
+                        label = kbString(R.string.clear_all_notifications),
+                        holdHint = "Hold to clear inbox",
+                        onConfirmed = {
+                            showClearConfirmDialog = false
+                            notificationsViewModel.clearAll()
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showClearConfirmDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     if (uiState.showSettingsDialog) {
@@ -160,7 +197,7 @@ fun NotificationsScreen(
                         }
                     }
                     if (uiState.items.isNotEmpty()) {
-                        IconButton(onClick = notificationsViewModel::clearAll) {
+                        IconButton(onClick = { showClearConfirmDialog = true }) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
                                 contentDescription = kbString(R.string.clear_all_notifications)
@@ -241,8 +278,11 @@ fun NotificationsScreen(
                     modifier = Modifier.weight(1f)
                 )
             } else {
+                val (scrollTiltState, tiltDegrees) = rememberKbScrollTiltState()
                 LazyColumn(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .nestedScroll(scrollTiltState.connection),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -255,7 +295,10 @@ fun NotificationsScreen(
                             },
                             onDismiss = {
                                 notificationsViewModel.deleteNotification(item.id)
-                            }
+                            },
+                            modifier = Modifier
+                                .animateItem()
+                                .kbVelocityTilt(tiltDegrees)
                         )
                     }
                 }
@@ -307,7 +350,8 @@ private fun NotificationPermissionBanner(
 private fun NotificationItemCard(
     item: KbNotificationItem,
     onClick: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val (icon, accentColor, categoryLabel) = categoryMeta(item.category)
     val containerColor = if (item.isRead) {
@@ -318,7 +362,7 @@ private fun NotificationItemCard(
 
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = containerColor),
         border = BorderStroke(
             width = if (item.isRead) 1.dp else 1.5.dp,
@@ -423,6 +467,7 @@ private fun NotificationItemCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationSettingsDialog(
     prefs: KbNotificationPrefs,
@@ -433,12 +478,29 @@ private fun NotificationSettingsDialog(
     onUpdatePrefs: ((KbNotificationPrefs) -> KbNotificationPrefs) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text(kbString(R.string.notification_settings_title)) },
-        text = {
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = kbString(R.string.notification_settings_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            )
             Column(
                 modifier = Modifier
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -539,13 +601,15 @@ private fun NotificationSettingsDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) {
+            HorizontalDivider()
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Text(kbString(R.string.done))
             }
         }
-    )
+    }
 }
 
 @Composable
@@ -582,7 +646,7 @@ private fun NotificationToggleRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(
+        KbSquashSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled

@@ -295,6 +295,7 @@ private fun PaymentChannelBlock(
 internal fun PaymentSummaryCard(
     payment: Payment,
     showResidentAndPlot: Boolean,
+    modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     onPreviewReceiptImage: ((String) -> Unit)? = null,
     onDownloadPdf: (() -> Unit)? = null,
@@ -489,7 +490,7 @@ internal fun PaymentSummaryCard(
     if (onClick != null) {
         Card(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             border = borderStroke
@@ -498,7 +499,7 @@ internal fun PaymentSummaryCard(
         }
     } else {
         Card(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             border = borderStroke

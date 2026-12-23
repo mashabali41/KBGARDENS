@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -56,14 +57,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -312,20 +311,12 @@ fun PayBillScreen(
                 return@Scaffold
             }
 
-            PrimaryTabRow(selectedTabIndex = selectedPayMode) {
-                Tab(
-                    selected = selectedPayMode == 0,
-                    onClick = { selectedPayMode = 0 },
-                    text = { Text("Pay Online") },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                )
-                Tab(
-                    selected = selectedPayMode == 1,
-                    onClick = { selectedPayMode = 1 },
-                    text = { Text("Manual Receipt") },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                )
-            }
+            KbSegmentedTabRow(
+                tabs = listOf("Pay Online", "Manual Receipt"),
+                selectedIndex = selectedPayMode,
+                onSelectTab = { selectedPayMode = it },
+                outerPadding = PaddingValues(vertical = 2.dp)
+            )
 
             if (selectedPayMode == 0) {
                 OnlineGatewayTabContent(
@@ -584,35 +575,18 @@ fun PayBillScreen(
                     }
                 }
 
-                Button(
+                KbMorphingProgressButton(
+                    text = "Submit Payment for Verification",
+                    isLoading = paymentsUiState.isSubmitting,
+                    icon = Icons.AutoMirrored.Filled.Send,
                     onClick = {
                         val tidSnapshot = form.transactionId.trim()
                         residentPaymentsViewModel.submitPayment(bill) {
                             submittedTidSnapshot = tidSnapshot
                             showManualSuccessAnimation = true
                         }
-                    },
-                    enabled = !paymentsUiState.isSubmitting,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 50.dp)
-                ) {
-                    if (paymentsUiState.isSubmitting) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Submit Payment for Verification")
                     }
-                }
+                )
             }
         }
     }
@@ -698,29 +672,12 @@ private fun OnlineGatewayTabContent(
         }
 
         if (activePaymentId == null) {
-            Button(
-                onClick = onStartCheckout,
-                enabled = !isCreatingSession,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 50.dp)
-            ) {
-                if (isCreatingSession) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Proceed to Online Checkout")
-                }
-            }
+            KbMorphingProgressButton(
+                text = "Proceed to Online Checkout",
+                isLoading = isCreatingSession,
+                icon = Icons.AutoMirrored.Filled.OpenInNew,
+                onClick = onStartCheckout
+            )
         } else {
             val status = activePayment?.status ?: Payment.STATUS_PENDING
             if (status == Payment.STATUS_FAILED) {

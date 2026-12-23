@@ -291,27 +291,11 @@ fun LoginScreen(
                         }
                     }
 
-                    Button(
-                        onClick = authViewModel::signIn,
-                        enabled = !uiState.isSubmitting,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                    ) {
-                        if (uiState.isSubmitting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.5.dp
-                            )
-                        } else {
-                            Text(
-                                text = "Sign In",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
-                            )
-                        }
-                    }
+                    KbMorphingProgressButton(
+                        text = "Sign In",
+                        isLoading = uiState.isSubmitting,
+                        onClick = authViewModel::signIn
+                    )
 
                     Text(
                         text = "Accounts are issued by KB Gardens Administration. Self-registration is disabled.",

@@ -11,7 +11,6 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -20,24 +19,13 @@ import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.ReportProblem
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -72,6 +60,8 @@ import com.kbgardens.ui.screens.AdminResidentsScreen
 import com.kbgardens.ui.screens.AiAssistantScreen
 import com.kbgardens.ui.screens.BillDetailScreen
 import com.kbgardens.ui.screens.InvestScreen
+import com.kbgardens.ui.screens.KbGlidingNavBar
+import com.kbgardens.ui.screens.KbNavTabSpec
 import com.kbgardens.ui.screens.LoginScreen
 import com.kbgardens.ui.screens.MissingProfileErrorScreen
 import com.kbgardens.ui.screens.NotificationsScreen
@@ -364,57 +354,26 @@ fun KbNavGraph(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
-                Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 4.dp
-                    ) {
-                        bottomTabs.forEach { tab ->
-                            val label = kbString(tab.labelRes)
-                            NavigationBarItem(
-                                selected = currentRoute == tab.route,
-                                onClick = {
-                                    if (currentRoute != tab.route) {
-                                        navController.navigate(tab.route) {
-                                            popUpTo(homeRoute) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                ),
-                                icon = {
-                                    BadgedBox(
-                                        badge = {
-                                            if (tab.badgeCount > 0) {
-                                                Badge {
-                                                    Text(if (tab.badgeCount > 99) "99+" else tab.badgeCount.toString())
-                                                }
-                                            }
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = tab.icon,
-                                            contentDescription = label
-                                        )
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        text = label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            )
+                KbGlidingNavBar(
+                    tabs = bottomTabs.map { tab ->
+                        KbNavTabSpec(
+                            route = tab.route,
+                            label = kbString(tab.labelRes),
+                            icon = tab.icon,
+                            badgeCount = tab.badgeCount
+                        )
+                    },
+                    selectedRoute = currentRoute,
+                    onSelectTab = { targetRoute ->
+                        if (currentRoute != targetRoute) {
+                            navController.navigate(targetRoute) {
+                                popUpTo(homeRoute) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
                         }
                     }
-                }
+                )
             }
         }
     ) { outerPadding ->

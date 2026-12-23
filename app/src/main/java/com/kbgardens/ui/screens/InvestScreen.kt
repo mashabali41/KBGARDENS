@@ -57,7 +57,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Snackbar
@@ -65,7 +64,6 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -88,6 +86,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -196,16 +195,13 @@ fun InvestScreen(
                 Text("Remove ${listing.street ?: ""} Plot ${listing.plotNumber ?: ""} listing?")
             },
             confirmButton = {
-                Button(
-                    onClick = investViewModel::confirmDeleteListing,
+                KbHoldToConfirmButton(
+                    label = "Delete",
+                    holdHint = "Hold",
+                    icon = Icons.Default.Delete,
                     enabled = !uiState.isSaving,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    )
-                ) {
-                    Text("Delete")
-                }
+                    onConfirmed = investViewModel::confirmDeleteListing
+                )
             },
             dismissButton = {
                 TextButton(
@@ -309,16 +305,11 @@ fun InvestScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            PrimaryTabRow(selectedTabIndex = selectedTab) {
-                tabTitles.forEachIndexed { index, title ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = { selectedTab = index },
-                        text = { Text(title) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    )
-                }
-            }
+            KbSegmentedTabRow(
+                tabs = tabTitles,
+                selectedIndex = selectedTab,
+                onSelectTab = { selectedTab = it }
+            )
 
             PullToRefreshBox(
                 isRefreshing = uiState.isRefreshing,
@@ -332,19 +323,21 @@ fun InvestScreen(
                         onManageInquiry = investViewModel::openManageInquiry
                     )
                 } else {
-                    when {
-                        uiState.isLoading -> {
-                            ShimmerListPlaceholder(itemCount = 4, cardHeight = 148.dp)
-                        }
-                        uiState.errorMessage != null && uiState.listings.isEmpty() && uiState.forSalePlots.isEmpty() -> {
+                    KbSkeletonHandoff(
+                        isLoading = uiState.isLoading,
+                        skeleton = { ShimmerListPlaceholder(itemCount = 4, cardHeight = 148.dp) }
+                    ) {
+                        if (uiState.errorMessage != null && uiState.listings.isEmpty() && uiState.forSalePlots.isEmpty()) {
                             KbErrorState(
                                 message = uiState.errorMessage.orEmpty(),
                                 onRetry = investViewModel::refresh
                             )
-                        }
-                        else -> {
+                        } else {
+                            val (tiltState, scrollTilt) = rememberKbScrollTiltState()
                             LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(tiltState.connection),
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     end = 16.dp,
@@ -424,6 +417,7 @@ fun InvestScreen(
                                                     listing = rec.listing,
                                                     isAdmin = false,
                                                     matchExplanation = rec.explanation,
+                                                    modifier = Modifier.kbVelocityTilt(scrollTilt),
                                                     onSendInquiry = { investViewModel.openInquiryDialog(rec.listing) },
                                                     onEdit = {},
                                                     onDelete = {}
@@ -510,6 +504,7 @@ fun InvestScreen(
                                                 listing = listing,
                                                 isAdmin = uiState.isAdmin,
                                                 matchExplanation = null,
+                                                modifier = Modifier.kbVelocityTilt(scrollTilt),
                                                 onSendInquiry = { investViewModel.openInquiryDialog(listing) },
                                                 onEdit = { investViewModel.openEditDialog(listing) },
                                                 onDelete = { investViewModel.requestDeleteListing(listing) }
@@ -531,6 +526,7 @@ fun InvestScreen(
                                         ) { plot ->
                                             ForSalePlotCard(
                                                 plot = plot,
+                                                modifier = Modifier.kbVelocityTilt(scrollTilt),
                                                 onViewOnMap = onOpenSocietyMap
                                             )
                                         }
@@ -754,6 +750,7 @@ private fun ListingCard(
     listing: Listing,
     isAdmin: Boolean,
     matchExplanation: String?,
+    modifier: Modifier = Modifier,
     onSendInquiry: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
@@ -763,7 +760,7 @@ private fun ListingCard(
     val propertyType = InvestmentRecommender.resolvePropertyType(listing)
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -927,6 +924,7 @@ private fun ListingCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
+                        .kbMagnetic()
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
@@ -1065,10 +1063,11 @@ private fun InquiriesListContent(
 @Composable
 private fun ForSalePlotCard(
     plot: Plot,
+    modifier: Modifier = Modifier,
     onViewOnMap: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
             containerColor = KbGold.copy(alpha = 0.16f)
         )
