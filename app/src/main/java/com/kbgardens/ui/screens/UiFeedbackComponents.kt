@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,14 +42,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -423,7 +427,7 @@ internal fun LanguageAndThemeTopActions(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AppearanceAndLanguageDialog(
     preferences: AppPreferencesState,
@@ -431,97 +435,146 @@ internal fun AppearanceAndLanguageDialog(
     onSelectThemeMode: (AppThemeMode) -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                imageVector = Icons.Default.Translate,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-        },
-        title = { Text(kbString(R.string.appearance_language_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(
-                    text = kbString(R.string.language_label),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(40.dp)
                 ) {
-                    FilterChip(
-                        selected = preferences.language == AppLanguage.ENGLISH,
-                        onClick = { onSelectLanguage(AppLanguage.ENGLISH) },
-                        leadingIcon = if (preferences.language == AppLanguage.ENGLISH) {
-                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null,
-                        label = { Text(kbString(R.string.language_english)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
-                    )
-                    FilterChip(
-                        selected = preferences.language == AppLanguage.URDU,
-                        onClick = { onSelectLanguage(AppLanguage.URDU) },
-                        leadingIcon = if (preferences.language == AppLanguage.URDU) {
-                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null,
-                        label = { Text(kbString(R.string.language_urdu)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Translate,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-
-                HorizontalDivider()
-
                 Text(
-                    text = kbString(R.string.theme_label),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.primary
+                    text = kbString(R.string.appearance_language_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            }
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    FilterChip(
-                        selected = preferences.themeMode == AppThemeMode.SYSTEM,
-                        onClick = { onSelectThemeMode(AppThemeMode.SYSTEM) },
-                        leadingIcon = if (preferences.themeMode == AppThemeMode.SYSTEM) {
-                            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        } else null,
-                        label = { Text(kbString(R.string.theme_system)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                    Text(
+                        text = kbString(R.string.language_label),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    FilterChip(
-                        selected = preferences.themeMode == AppThemeMode.LIGHT,
-                        onClick = { onSelectThemeMode(AppThemeMode.LIGHT) },
-                        leadingIcon = {
-                            Icon(Icons.Default.LightMode, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text(kbString(R.string.theme_light)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
-                    )
-                    FilterChip(
-                        selected = preferences.themeMode == AppThemeMode.DARK,
-                        onClick = { onSelectThemeMode(AppThemeMode.DARK) },
-                        leadingIcon = {
-                            Icon(Icons.Default.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp))
-                        },
-                        label = { Text(kbString(R.string.theme_dark)) },
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
-                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = preferences.language == AppLanguage.ENGLISH,
+                            onClick = { onSelectLanguage(AppLanguage.ENGLISH) },
+                            leadingIcon = if (preferences.language == AppLanguage.ENGLISH) {
+                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            label = { Text(kbString(R.string.language_english)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                        )
+                        FilterChip(
+                            selected = preferences.language == AppLanguage.URDU,
+                            onClick = { onSelectLanguage(AppLanguage.URDU) },
+                            leadingIcon = if (preferences.language == AppLanguage.URDU) {
+                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            label = { Text(kbString(R.string.language_urdu)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                        )
+                    }
                 }
             }
-        },
-        confirmButton = {
+
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = kbString(R.string.theme_label),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = preferences.themeMode == AppThemeMode.SYSTEM,
+                            onClick = { onSelectThemeMode(AppThemeMode.SYSTEM) },
+                            leadingIcon = if (preferences.themeMode == AppThemeMode.SYSTEM) {
+                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            } else null,
+                            label = { Text(kbString(R.string.theme_system)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                        )
+                        FilterChip(
+                            selected = preferences.themeMode == AppThemeMode.LIGHT,
+                            onClick = { onSelectThemeMode(AppThemeMode.LIGHT) },
+                            leadingIcon = {
+                                Icon(Icons.Default.LightMode, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text(kbString(R.string.theme_light)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                        )
+                        FilterChip(
+                            selected = preferences.themeMode == AppThemeMode.DARK,
+                            onClick = { onSelectThemeMode(AppThemeMode.DARK) },
+                            leadingIcon = {
+                                Icon(Icons.Default.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            label = { Text(kbString(R.string.theme_dark)) },
+                            modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                        )
+                    }
+                }
+            }
+
             Button(
                 onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .kbMagnetic()
             ) {
                 Text(kbString(R.string.done))
             }
         }
-    )
+    }
 }
 
 /**

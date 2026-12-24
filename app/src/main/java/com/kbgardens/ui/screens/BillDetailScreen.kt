@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -130,6 +131,54 @@ fun BillDetailScreen(
                     navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
                 )
             )
+        },
+        bottomBar = {
+            if (bill != null && bill.status == Bill.STATUS_UNPAID) {
+                val isOverdue = BillFormatters.isBillOverdue(bill)
+                val rejectedPayment = PaymentFormatters.latestRejectedPaymentForBill(paymentsUiState.allPayments, bill)
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 8.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                    ) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isOverdue) "Overdue Amount" else "Amount Due",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = BillFormatters.formatPkr(bill.amountPkr),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isOverdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Box(modifier = Modifier.weight(1.25f)) {
+                                KbMorphingProgressButton(
+                                    text = if (rejectedPayment != null) "Resubmit Payment" else "Pay Now",
+                                    isLoading = false,
+                                    onClick = { bill.id?.let(onPayNow) },
+                                    icon = Icons.Default.Payment,
+                                    buttonHeight = 48.dp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         },
         snackbarHost = {
             SnackbarHost(hostState = snackbarHostState) { data ->
@@ -356,35 +405,28 @@ fun BillDetailScreen(
 
                     if (!bill.notes.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Administration Note",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = bill.notes.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Administration Note",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = bill.notes.orEmpty(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
                     }
-                }
-            }
-
-            if (bill.status == Bill.STATUS_UNPAID) {
-                Button(
-                    onClick = { bill.id?.let(onPayNow) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .kbMagnetic()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Payment,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (rejectedPayment != null) "Resubmit Payment" else "Pay Now")
                 }
             }
 
@@ -486,20 +528,19 @@ fun BillDetailScreen(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Button(
-                                onClick = { residentPaymentsViewModel.downloadPdfReceipt(approvedPayment) },
-                                enabled = !paymentsUiState.isExportingPdf,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Download,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
+                            Box(modifier = Modifier.weight(1f)) {
+                                KbInlineLoadingButton(
+                                    text = "Download PDF",
+                                    loadingText = "Exporting...",
+                                    isLoading = paymentsUiState.isExportingPdf,
+                                    onClick = { residentPaymentsViewModel.downloadPdfReceipt(approvedPayment) },
+                                    enabled = !paymentsUiState.isExportingPdf,
+                                    icon = Icons.Default.Download,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Download PDF")
                             }
                             OutlinedButton(
                                 onClick = { residentPaymentsViewModel.sharePdfReceipt(approvedPayment) },
