@@ -1,13 +1,24 @@
 package com.kbgardens.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,11 +53,14 @@ import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Map
@@ -64,6 +78,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -72,13 +87,22 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +110,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.kbgardens.R
 import com.kbgardens.ui.ai.AiAssistantViewModel
 import com.kbgardens.ui.ai.AiChatMessage
@@ -115,6 +141,11 @@ fun AiAssistantScreen(
 ) {
     val uiState by aiAssistantViewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val showScrollToBottom by remember {
+        derivedStateOf { listState.canScrollForward }
+    }
     val isUrdu = uiState.languageCode == AppLanguage.URDU.code
     val launchLivePhotoCamera = rememberLivePhotoCaptureLauncher(
         onPhotoCaptured = { uri -> aiAssistantViewModel.onLivePhotoCaptured(uri.toString()) },
@@ -252,31 +283,61 @@ fun AiAssistantScreen(
                 }
             }
 
-            LazyColumn(
-                state = listState,
+            Box(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .fillMaxWidth()
             ) {
-                itemsIndexed(
-                    items = uiState.messages,
-                    key = { _, msg -> msg.id }
-                ) { index, message ->
-                    val isLatestAssistantMessage = !message.isUser && index == uiState.messages.lastIndex
-                    ChatMessageBubble(
-                        message = message,
-                        showFollowUps = isLatestAssistantMessage && !uiState.isSending,
-                        onActionClick = dispatchGuidanceAction,
-                        onFollowUpClick = { prompt -> aiAssistantViewModel.sendMessage(prompt) }
-                    )
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    itemsIndexed(
+                        items = uiState.messages,
+                        key = { _, msg -> msg.id }
+                    ) { index, message ->
+                        val isLatestAssistantMessage = !message.isUser && index == uiState.messages.lastIndex
+                        ChatMessageBubble(
+                            message = message,
+                            showFollowUps = isLatestAssistantMessage && !uiState.isSending,
+                            onActionClick = dispatchGuidanceAction,
+                            onFollowUpClick = { prompt -> aiAssistantViewModel.sendMessage(prompt) },
+                            modifier = Modifier.animateItem()
+                        )
+                    }
+
+                    if (uiState.isSending) {
+                        item(key = "typing_indicator") {
+                            AiTypingIndicatorBubble(
+                                label = if (isUrdu) "رہنمائی تیار ہو رہی ہے..." else "Preparing guidance..."
+                            )
+                        }
+                    }
                 }
 
-                if (uiState.isSending) {
-                    item(key = "typing_indicator") {
-                        AiTypingIndicatorBubble(
-                            label = if (isUrdu) "رہنمائی تیار ہو رہی ہے..." else "Preparing guidance..."
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showScrollToBottom && uiState.messages.isNotEmpty(),
+                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f),
+                    exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.85f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(14.dp)
+                ) {
+                    SmallFloatingActionButton(
+                        onClick = {
+                            coroutineScope.launch {
+                                listState.animateScrollToItem(uiState.messages.lastIndex)
+                            }
+                        },
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.kbMagnetic(maxPullDp = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Scroll to bottom"
                         )
                     }
                 }
@@ -411,32 +472,64 @@ fun AiAssistantScreen(
                         val sendCd = kbString(R.string.ai_send)
                         val canSend = !uiState.isSending &&
                             (uiState.inputText.isNotBlank() || !uiState.pendingPhotoUri.isNullOrBlank())
+                        val sendScale by animateFloatAsState(
+                            targetValue = if (canSend) 1.05f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                stiffness = Spring.StiffnessMedium
+                            ),
+                            label = "aiSendScale"
+                        )
+                        val sendContainer by animateColorAsState(
+                            targetValue = when {
+                                uiState.isSending -> MaterialTheme.colorScheme.primary
+                                canSend -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                            animationSpec = tween(180),
+                            label = "aiSendBg"
+                        )
                         Surface(
                             shape = CircleShape,
-                            color = if (canSend) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            modifier = Modifier.size(48.dp)
+                            color = sendContainer,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .graphicsLayer {
+                                    scaleX = sendScale
+                                    scaleY = sendScale
+                                }
+                                .kbMagnetic(enabled = canSend, maxPullDp = 4.dp)
                         ) {
                             IconButton(
-                                onClick = { aiAssistantViewModel.sendMessage() },
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    aiAssistantViewModel.sendMessage()
+                                },
                                 enabled = canSend,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .semantics { contentDescription = sendCd }
                             ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Send,
-                                    contentDescription = sendCd,
-                                    tint = if (canSend) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                if (uiState.isSending) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        color = MaterialTheme.colorScheme.onPrimary,
+                                        trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.25f),
+                                        strokeWidth = 2.2.dp,
+                                        strokeCap = StrokeCap.Round
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Send,
+                                        contentDescription = sendCd,
+                                        tint = if (canSend) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -587,8 +680,17 @@ private fun ChatMessageBubble(
     message: AiChatMessage,
     showFollowUps: Boolean,
     onActionClick: (AiGuidanceAction) -> Unit,
-    onFollowUpClick: (String) -> Unit
+    onFollowUpClick: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    var copied by remember(message.id) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
+        }
+    }
     val alignment = if (message.isUser) Alignment.CenterEnd else Alignment.CenterStart
     val bubbleShape = if (message.isUser) {
         RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp)
@@ -612,7 +714,7 @@ private fun ChatMessageBubble(
     }
 
     Box(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         contentAlignment = alignment
     ) {
         Column(
@@ -631,11 +733,32 @@ private fun ChatMessageBubble(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (!message.isUser) {
-                        Text(
-                            text = if (message.isPrivacyRefusal) "Privacy Guardrail" else "KB Gardens AI Guide",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = textColor.copy(alpha = 0.85f)
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (message.isPrivacyRefusal) "Privacy Guardrail" else "KB Gardens AI Guide",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = textColor.copy(alpha = 0.85f)
+                            )
+                            IconButton(
+                                onClick = {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    clipboard?.setPrimaryClip(ClipData.newPlainText("AI Guide", message.text))
+                                    copied = true
+                                },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                    contentDescription = if (copied) "Copied" else "Copy reply",
+                                    tint = if (copied) MaterialTheme.colorScheme.primary else textColor.copy(alpha = 0.6f),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
                     }
                     if (!message.photoUri.isNullOrBlank()) {
                         AsyncImage(
@@ -662,7 +785,9 @@ private fun ChatMessageBubble(
                                 FilledTonalButton(
                                     onClick = { onActionClick(action) },
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                    modifier = Modifier.defaultMinSize(minHeight = 34.dp)
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 34.dp)
+                                        .kbMagnetic(maxPullDp = 4.dp)
                                 ) {
                                     Icon(
                                         imageVector = actionIconFor(action.destination),

@@ -197,16 +197,24 @@ internal fun KbEmptyState(
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                modifier = Modifier.size(64.dp)
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                modifier = Modifier.size(84.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(30.dp)
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        modifier = Modifier.size(62.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                    }
                 }
             }
             Text(
@@ -225,7 +233,9 @@ internal fun KbEmptyState(
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onAction,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .kbMagnetic()
                 ) {
                     Text(actionLabel)
                 }
@@ -255,16 +265,24 @@ internal fun KbErrorState(
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.errorContainer,
-                modifier = Modifier.size(60.dp)
+                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                modifier = Modifier.size(80.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.ErrorOutline,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.size(30.dp)
-                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.size(58.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                    }
                 }
             }
             Text(
@@ -275,7 +293,9 @@ internal fun KbErrorState(
             )
             Button(
                 onClick = onRetry,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .kbMagnetic()
             ) {
                 Icon(
                     imageVector = Icons.Default.Refresh,

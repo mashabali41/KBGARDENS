@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -79,6 +82,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -124,6 +128,15 @@ fun PayBillScreen(
     var selectedPayMode by rememberSaveable { mutableIntStateOf(0) }
     var showManualSuccessAnimation by remember { mutableStateOf(false) }
     var submittedTidSnapshot by remember { mutableStateOf("") }
+    var previewLocalReceiptUrl by remember { mutableStateOf<String?>(null) }
+
+    previewLocalReceiptUrl?.let { url ->
+        ReceiptImagePreviewDialog(
+            imageUrl = url,
+            title = "Selected Payment Receipt",
+            onDismiss = { previewLocalReceiptUrl = null }
+        )
+    }
 
     val receiptPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -335,10 +348,7 @@ fun PayBillScreen(
                     onResetSession = residentPaymentsViewModel::clearActiveGatewaySession
                 )
             } else {
-                Text(
-                    text = "1. Transfer Amount to Any Society Account",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-                )
+                ManualStepHeader(stepNumber = "1", title = "Transfer Amount to Any Society Account")
 
                 PaymentAccountDetailsCard(
                     settings = paymentsUiState.paymentSettings,
@@ -351,10 +361,7 @@ fun PayBillScreen(
 
                 HorizontalDivider()
 
-                Text(
-                    text = "2. Submit Payment Confirmation",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-                )
+                ManualStepHeader(stepNumber = "2", title = "Submit Payment Confirmation")
 
                 Text(
                     text = "Payment Method Used",
@@ -528,15 +535,45 @@ fun PayBillScreen(
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AsyncImage(
-                            model = form.receiptUri,
-                            contentDescription = "Selected receipt image",
-                            contentScale = ContentScale.Crop,
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(190.dp)
                                 .clip(MaterialTheme.shapes.medium)
-                        )
+                                .clickable { previewLocalReceiptUrl = form.receiptUri.toString() }
+                        ) {
+                            AsyncImage(
+                                model = form.receiptUri,
+                                contentDescription = "Selected receipt image",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.62f),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ZoomIn,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Tap to zoom",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -960,8 +997,39 @@ private fun PaymentSuccessLottieView(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 50.dp)
+                .kbMagnetic()
         ) {
             Text(kbString(R.string.done))
         }
+    }
+}
+
+@Composable
+private fun ManualStepHeader(
+    stepNumber: String,
+    title: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(26.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = stepNumber,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }

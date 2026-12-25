@@ -64,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,7 +80,8 @@ import com.kbgardens.ui.complaints.ComplaintFormatters
 @Composable
 internal fun AnnouncementCard(
     announcement: Announcement,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     val priority = announcement.priority ?: Announcement.PRIORITY_NORMAL
     val isUrgent = Announcement.PRIORITY_URGENT.equals(priority, ignoreCase = true)
@@ -100,7 +102,7 @@ internal fun AnnouncementCard(
     var expanded by remember { mutableStateOf(false) }
 
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .animateContentSize(),
         colors = CardDefaults.cardColors(containerColor = cardColor),
@@ -414,37 +416,27 @@ fun AdminAnnouncementsScreen(
             }
         }
     ) { innerPadding ->
-        when {
-            uiState.isLoading -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator()
-                }
-            }
-            uiState.announcements.isEmpty() -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding)
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No announcements posted yet. Tap + to publish a notice to all residents.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            else -> {
+        KbSkeletonHandoff(
+            isLoading = uiState.isLoading,
+            skeleton = { ShimmerListPlaceholder(itemCount = 4, cardHeight = 112.dp) },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            if (uiState.announcements.isEmpty()) {
+                KbEmptyState(
+                    icon = Icons.Default.Campaign,
+                    title = "No announcements yet",
+                    message = "Tap below to publish a notice to all KB Gardens residents.",
+                    actionLabel = "Post Announcement",
+                    onAction = announcementsViewModel::openCreateDialog
+                )
+            } else {
+                val (tiltState, scrollTilt) = rememberKbScrollTiltState()
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
+                        .nestedScroll(tiltState.connection),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
@@ -459,7 +451,10 @@ fun AdminAnnouncementsScreen(
                     ) { announcement ->
                         AnnouncementCard(
                             announcement = announcement,
-                            onDelete = { announcementsViewModel.requestDelete(announcement) }
+                            onDelete = { announcementsViewModel.requestDelete(announcement) },
+                            modifier = Modifier
+                                .animateItem()
+                                .kbVelocityTilt(scrollTilt)
                         )
                     }
                 }
