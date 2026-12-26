@@ -19,10 +19,44 @@ async function createPaymentForResident({
   returnUrl = "",
   cancelUrl = "",
   webhookUrl = "",
+  cache = null,
 }) {
   const normalizedBillId = typeof billId === "string" ? billId.trim() : "";
   if (!normalizedBillId) {
     throw new PaymentServiceError("invalid-argument", 400, "billId is required.");
+  }
+
+  if (cache) {
+    const attemptCount = await cache.incrementWithTtl(`kb:pay:rl:${uid}`, 60);
+    if (attemptCount > 12) {
+      throw new PaymentServiceError(
+        "resource-exhausted",
+        429,
+        "Too many checkout requests. Please wait a moment before trying again."
+      );
+    }
+
+    const checkoutCacheKey = `kb:pay:checkout:${uid}:${normalizedBillId}`;
+    const cachedCheckout = await cache.getJson(checkoutCacheKey);
+    if (cachedCheckout && cachedCheckout.paymentId && cachedCheckout.checkoutUrl) {
+      const existingPaymentSnap = await db
+        .collection(PAYMENTS_COLLECTION)
+        .doc(cachedCheckout.paymentId)
+        .get();
+      const existingBillSnap = await db.collection(BILLS_COLLECTION).doc(normalizedBillId).get();
+      if (
+        existingPaymentSnap.exists &&
+        existingPaymentSnap.data()?.status === "PENDING" &&
+        existingBillSnap.exists &&
+        existingBillSnap.data()?.status === "UNPAID"
+      ) {
+        return {
+          ...cachedCheckout,
+          cachedSession: true,
+        };
+      }
+      await cache.del(checkoutCacheKey);
+    }
   }
 
   const userSnap = await db.collection(USERS_COLLECTION).doc(uid).get();
@@ -129,20 +163,37 @@ async function createPaymentForResident({
     });
   });
 
-  return {
+  const sessionResult = {
     paymentId,
     checkoutUrl: session.checkoutUrl,
     gatewayProvider: gateway.providerName,
     referenceNumber: session.gatewayOrderRef,
+    cachedSession: false,
   };
+
+  if (cache) {
+    await cache.setJson(`kb:pay:checkout:${uid}:${normalizedBillId}`, sessionResult, 180);
+  }
+
+  return sessionResult;
 }
 
-async function processGatewayWebhook({ db, gateway, headers, rawBody, body }) {
+async function processGatewayWebhook({ db, gateway, headers, rawBody, body, cache = null }) {
   const verification = gateway.verifyAndParseWebhook({ headers, rawBody, body });
   if (!verification.valid) {
     return {
       statusCode: 401,
       body: { error: verification.error || "Invalid signature." },
+    };
+  }
+  if (verification.ignored) {
+    return {
+      statusCode: 200,
+      body: {
+        received: true,
+        ignored: true,
+        reason: verification.reason || "Informational gateway event acknowledged.",
+      },
     };
   }
 
@@ -160,14 +211,29 @@ async function processGatewayWebhook({ db, gateway, headers, rawBody, body }) {
     paymentRef,
     gateway.providerName,
     verification,
-    "GATEWAY_WEBHOOK"
+    "GATEWAY_WEBHOOK",
+    cache
   );
 }
 
-async function verifyPaymentStatusForCaller({ db, gateway, uid, paymentId }) {
+async function verifyPaymentStatusForCaller({ db, gateway, uid, paymentId, cache = null }) {
   const normalizedId = typeof paymentId === "string" ? paymentId.trim() : "";
   if (!normalizedId) {
     throw new PaymentServiceError("invalid-argument", 400, "paymentId is required.");
+  }
+
+  const statusCacheKey = `kb:pay:status:${normalizedId}`;
+  if (cache) {
+    const cachedStatus = await cache.getJson(statusCacheKey);
+    if (cachedStatus && cachedStatus.residentUid === uid && cachedStatus.status) {
+      return {
+        paymentId: normalizedId,
+        status: cachedStatus.status,
+        receiptNumber: cachedStatus.receiptNumber || null,
+        gatewayTransactionId: cachedStatus.gatewayTransactionId || null,
+        cached: true,
+      };
+    }
   }
 
   const paymentRef = db.collection(PAYMENTS_COLLECTION).doc(normalizedId);
@@ -190,12 +256,17 @@ async function verifyPaymentStatusForCaller({ db, gateway, uid, paymentId }) {
   }
 
   if (payment.status === "PAID" || payment.status === "APPROVED" || payment.status === "FAILED") {
-    return {
+    const settledPayload = {
       paymentId: normalizedId,
       status: payment.status,
       receiptNumber: payment.receiptNumber || null,
       gatewayTransactionId: payment.gatewayTransactionId || null,
+      cached: false,
     };
+    if (cache) {
+      await cache.setJson(statusCacheKey, { ...settledPayload, residentUid: payment.residentUid }, 300);
+    }
+    return settledPayload;
   }
 
   let statusCheck;
@@ -213,12 +284,17 @@ async function verifyPaymentStatusForCaller({ db, gateway, uid, paymentId }) {
   }
 
   if (!statusCheck.supported || !statusCheck.outcome || statusCheck.outcome === "PENDING") {
-    return {
+    const pendingPayload = {
       paymentId: normalizedId,
       status: payment.status || "PENDING",
       receiptNumber: null,
       gatewayTransactionId: statusCheck.gatewayTransactionId || null,
+      cached: false,
     };
+    if (cache) {
+      await cache.setJson(statusCacheKey, { ...pendingPayload, residentUid: payment.residentUid }, 8);
+    }
+    return pendingPayload;
   }
 
   const settlement = await applyGatewaySettlement(
@@ -226,7 +302,8 @@ async function verifyPaymentStatusForCaller({ db, gateway, uid, paymentId }) {
     paymentRef,
     gateway.providerName,
     statusCheck,
-    "GATEWAY_STATUS_SYNC"
+    "GATEWAY_STATUS_SYNC",
+    cache
   );
   if (settlement.statusCode >= 400) {
     throw new PaymentServiceError(
@@ -241,6 +318,7 @@ async function verifyPaymentStatusForCaller({ db, gateway, uid, paymentId }) {
     status: settlement.body.status,
     receiptNumber: settlement.body.receiptNumber || null,
     gatewayTransactionId: statusCheck.gatewayTransactionId || null,
+    cached: false,
   };
 }
 
@@ -265,9 +343,9 @@ async function resolvePaymentDocRef(db, paymentId, gatewaySessionId) {
   return null;
 }
 
-async function applyGatewaySettlement(db, paymentRef, providerName, verification, reviewerTag) {
+async function applyGatewaySettlement(db, paymentRef, providerName, verification, reviewerTag, cache = null) {
   const now = Date.now();
-  return db.runTransaction(async (transaction) => {
+  const settledResult = await db.runTransaction(async (transaction) => {
     const paymentSnap = await transaction.get(paymentRef);
     if (!paymentSnap.exists) {
       return { statusCode: 404, body: { error: "Payment record not found." } };
@@ -349,13 +427,36 @@ async function applyGatewaySettlement(db, paymentRef, providerName, verification
       body: { received: true, paymentId, status: "FAILED" },
     };
   });
+
+  if (cache && settledResult?.statusCode === 200 && settledResult?.body?.status) {
+    const paymentSnap = await paymentRef.get();
+    const settledPayment = paymentSnap.exists ? paymentSnap.data() : null;
+    if (settledPayment) {
+      await cache.setJson(
+        `kb:pay:status:${paymentRef.id}`,
+        {
+          paymentId: paymentRef.id,
+          residentUid: settledPayment.residentUid,
+          status: settledResult.body.status,
+          receiptNumber: settledResult.body.receiptNumber || settledPayment.receiptNumber || null,
+          gatewayTransactionId: settledPayment.gatewayTransactionId || null,
+        },
+        300
+      );
+      if (settledPayment.residentUid && settledPayment.billId) {
+        await cache.del(`kb:pay:checkout:${settledPayment.residentUid}:${settledPayment.billId}`);
+      }
+    }
+  }
+
+  return settledResult;
 }
 
 function renderPaymentReturnHtml(query = {}) {
   const statusParam = String(query.status || "").trim().toLowerCase();
   const isCancelled = statusParam === "cancelled" || statusParam === "cancel" || statusParam === "failed";
   const orderId = escapeHtml(String(query.order_id || query.paymentId || ""));
-  const tracker = escapeHtml(String(query.beacon || query.tracker || ""));
+  const tracker = escapeHtml(String(query.session_id || query.beacon || query.tracker || ""));
 
   const heading = isCancelled ? "Payment Cancelled" : "Payment Submitted";
   const message = isCancelled

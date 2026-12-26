@@ -173,7 +173,8 @@ open class ComplaintVisionClient {
                 suggestedCategory = asNullableString(root["suggestedCategory"])?.uppercase(),
                 suggestedUrgency = asNullableString(root["suggestedUrgency"])?.uppercase(),
                 summary = asString(root["summary"]),
-                guidanceTip = asString(root["guidanceTip"])
+                guidanceTip = asString(root["guidanceTip"]),
+                cacheHit = (root["cacheHit"] as? Boolean) ?: false
             )
         }
 

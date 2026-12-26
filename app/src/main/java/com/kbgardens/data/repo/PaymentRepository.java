@@ -76,6 +76,7 @@ public class PaymentRepository {
         public final String gatewayProvider;
         @Nullable
         public final String referenceNumber;
+        public final boolean cachedSession;
 
         public GatewayCheckoutSession(
                 @NonNull String paymentId,
@@ -83,10 +84,21 @@ public class PaymentRepository {
                 @Nullable String gatewayProvider,
                 @Nullable String referenceNumber
         ) {
+            this(paymentId, checkoutUrl, gatewayProvider, referenceNumber, false);
+        }
+
+        public GatewayCheckoutSession(
+                @NonNull String paymentId,
+                @NonNull String checkoutUrl,
+                @Nullable String gatewayProvider,
+                @Nullable String referenceNumber,
+                boolean cachedSession
+        ) {
             this.paymentId = paymentId;
             this.checkoutUrl = checkoutUrl;
             this.gatewayProvider = gatewayProvider;
             this.referenceNumber = referenceNumber;
+            this.cachedSession = cachedSession;
         }
     }
 
@@ -99,6 +111,7 @@ public class PaymentRepository {
         public final String receiptNumber;
         @Nullable
         public final String gatewayTransactionId;
+        public final boolean cached;
 
         public GatewayPaymentStatusResult(
                 @NonNull String paymentId,
@@ -106,10 +119,21 @@ public class PaymentRepository {
                 @Nullable String receiptNumber,
                 @Nullable String gatewayTransactionId
         ) {
+            this(paymentId, status, receiptNumber, gatewayTransactionId, false);
+        }
+
+        public GatewayPaymentStatusResult(
+                @NonNull String paymentId,
+                @NonNull String status,
+                @Nullable String receiptNumber,
+                @Nullable String gatewayTransactionId,
+                boolean cached
+        ) {
             this.paymentId = paymentId;
             this.status = status;
             this.receiptNumber = receiptNumber;
             this.gatewayTransactionId = gatewayTransactionId;
+            this.cached = cached;
         }
     }
 
@@ -269,7 +293,8 @@ public class PaymentRepository {
                                 json.optString("paymentId", ""),
                                 json.optString("checkoutUrl", ""),
                                 optNullableString(json, "gatewayProvider"),
-                                optNullableString(json, "referenceNumber")
+                                optNullableString(json, "referenceNumber"),
+                                json.optBoolean("cachedSession", false)
                         );
                     });
         }
@@ -333,7 +358,8 @@ public class PaymentRepository {
                                 json.optString("paymentId", paymentId).trim(),
                                 json.optString("status", Payment.STATUS_PENDING).trim(),
                                 optNullableString(json, "receiptNumber"),
-                                optNullableString(json, "gatewayTransactionId")
+                                optNullableString(json, "gatewayTransactionId"),
+                                json.optBoolean("cached", false)
                         );
                     });
         }
@@ -376,14 +402,25 @@ public class PaymentRepository {
             @NonNull String paymentId,
             @NonNull String checkoutUrl,
             @Nullable String provider,
-            @Nullable String reference
+            @Nullable String reference,
+            boolean cachedSession
     ) {
         String cleanPaymentId = paymentId.trim();
         String cleanCheckoutUrl = checkoutUrl.trim();
         if (cleanPaymentId.isEmpty() || cleanCheckoutUrl.isEmpty()) {
             throw new IllegalStateException("Payment gateway did not return a checkout URL.");
         }
-        return new GatewayCheckoutSession(cleanPaymentId, cleanCheckoutUrl, provider, reference);
+        return new GatewayCheckoutSession(cleanPaymentId, cleanCheckoutUrl, provider, reference, cachedSession);
+    }
+
+    @NonNull
+    private static GatewayCheckoutSession parseCheckoutSession(
+            @NonNull String paymentId,
+            @NonNull String checkoutUrl,
+            @Nullable String provider,
+            @Nullable String reference
+    ) {
+        return parseCheckoutSession(paymentId, checkoutUrl, provider, reference, false);
     }
 
     @NonNull

@@ -175,9 +175,9 @@ Native Android application and backend for **KB Gardens (Khuda Bakhsh Housing Pr
 
 ---
 
-### 8. Online Bill Payment (Safepay / HMAC Hosted Gateway, Chrome Custom Tabs & Webhook/Status Sync)
+### 8. Online Bill Payment (Stripe Checkout, Chrome Custom Tabs & Webhook/Status Sync — Plus Swappable Safepay / HMAC Adapters)
 
-**What it does:** Lets residents pay an `UNPAID` bill online via **Safepay** (Sandbox or Production, supporting Pakistani cards, mobile wallets, and bank checkout) or a generic HMAC hosted gateway. Opens checkout in an in-app **Chrome Custom Tab**, listens to `payments/{paymentId}` in real time for webhook confirmation, supports manual "Check Payment Status" reconciliation against Safepay's Reporter API, and transitions both the payment and bill atomically to `PAID` with a generated receipt number. Works on both the **free Firebase Spark plan** (`functions/server.js`) and **Firebase Blaze Cloud Functions** (`functions/index.js`).
+**What it does:** Lets residents pay an `UNPAID` bill online via **Stripe Checkout** (default; supports Test `sk_test_...` and Live `sk_live_...` keys in `PKR`) or swap to **Safepay** / a generic HMAC hosted gateway behind the `PaymentGateway` interface (`functions/gateway/`). Opens checkout in an in-app **Chrome Custom Tab**, listens to `payments/{paymentId}` in real time for webhook confirmation, supports manual "Check Payment Status" reconciliation against Stripe's Checkout Session API (`/v1/checkout/sessions/{id}`), and transitions both the payment and bill atomically to `PAID` with a generated receipt number. Works on both the **free Firebase Spark plan** (`functions/server.js`) and **Firebase Blaze Cloud Functions** (`functions/index.js`).
 
 **Start-to-End Flow & Code Locations:**
 1. **Initiating Checkout (Android Client):**
@@ -185,28 +185,28 @@ Native Android application and backend for **KB Gardens (Khuda Bakhsh Housing Pr
    - [`PaymentRepository.createGatewayPayment(billId, gatewayServerUrl)`](app/src/main/java/com/kbgardens/data/repo/PaymentRepository.java) routes to:
      - **Spark Mode:** If `appConfig/paymentSettings.gatewayServerUrl` is configured, sends an HTTP `POST <gatewayServerUrl>/createPayment` with `Authorization: Bearer <firebaseIdToken>` and `{ "billId": "..." }`.
      - **Blaze Mode:** Otherwise calls Firebase Callable Function `createPayment`.
-2. **Backend Session Creation ([`paymentService.js`](functions/paymentService.js) + [`gateway/SafepayGateway.js`](functions/gateway/SafepayGateway.js)):**
+2. **Backend Session Creation ([`paymentService.js`](functions/paymentService.js) + [`gateway/StripeGateway.js`](functions/gateway/StripeGateway.js)):**
    - [`server.js`](functions/server.js) (`authenticateBearer()` via `admin.auth().verifyIdToken()`) or [`index.js`](functions/index.js) (`onCall` `request.auth`) verifies the user's Firebase UID.
    - `createPaymentForResident()` reads `users/{uid}` and `bills/{billId}` from Firestore, verifies `user.active === true`, `user.role === "resident"`, `bill.plotId === user.plotId`, `bill.status === "UNPAID"`, and reads the **authoritative `amountPkr` from Firestore** (never trusting client amounts).
-   - [`createPaymentGateway()`](functions/gateway/index.js) instantiates [`SafepayGateway`](functions/gateway/SafepayGateway.js) (or [`HmacHostedGateway`](functions/gateway/HmacHostedGateway.js)). `SafepayGateway._initializeTracker()` `POST`s `{ client: apiKey, amount, currency: "PKR", environment }` to Safepay `/order/v1/init` to get a `trackerToken`, and builds the `/components` checkout URL with `beacon`, `order_id`, `redirect_url`, and `cancel_url`.
+   - [`createPaymentGateway()`](functions/gateway/index.js) defaults to [`StripeGateway`](functions/gateway/StripeGateway.js) (or instantiates [`SafepayGateway`](functions/gateway/SafepayGateway.js) / [`HmacHostedGateway`](functions/gateway/HmacHostedGateway.js) when configured). `StripeGateway.createCheckoutSession()` `POST`s form-urlencoded `mode=payment`, `currency=pkr`, `unit_amount` in paisa (`Math.round(amountPkr * 100)`), `metadata[paymentId|billId|plotId]`, and `success_url` (`{CHECKOUT_SESSION_ID}`) to `https://api.stripe.com/v1/checkout/sessions`.
    - Inside a Firestore transaction, `createPaymentForResident()` re-checks `bill.status === "UNPAID"` and writes `payments/{paymentId}` with `method: "GATEWAY"`, `status: "PENDING"`, `gatewaySessionId`, and `checkoutUrl`.
 3. **In-App Checkout & Live Listener:**
    - `ResidentPaymentsViewModel` calls `observeActiveGatewayPayment(paymentId)` (`PaymentRepository.listenToPayment()` snapshot listener on `payments/{paymentId}`) and emits `GatewayCheckoutLaunchEvent`.
    - `PayBillScreen.launchCheckoutInCustomTab()` opens `checkoutUrl` in a green-themed `CustomTabsIntent` (falling back to `Intent.ACTION_VIEW`).
    - Upon redirect, `/paymentReturn` (`renderPaymentReturnHtml()`) displays a mobile-friendly HTML page telling the user to return to the app.
 4. **Cryptographic Webhook Verification & Atomic Settlement:**
-   - Safepay sends `POST /paymentGatewayWebhook` to [`index.js`](functions/index.js) or [`server.js`](functions/server.js) → `processGatewayWebhook()`.
-   - [`SafepayGateway.verifyAndParseWebhook()`](functions/gateway/SafepayGateway.js) verifies `X-SFPY-TIMESTAMP` (5-minute window) and `X-SFPY-SIGNATURE` via timing-safe HMAC-SHA256 (`crypto.timingSafeEqual` across UTF-8 and base64 secret encodings) using `PAYMENT_GATEWAY_WEBHOOK_SECRET`, parses `order_id`/`tracker`, normalizes paisa minor units to PKR, and maps event outcome (`PAID` / `FAILED` / `CANCELLED`).
+   - Stripe sends `POST /paymentGatewayWebhook` to [`index.js`](functions/index.js) or [`server.js`](functions/server.js) → `processGatewayWebhook()`.
+   - [`StripeGateway.verifyAndParseWebhook()`](functions/gateway/StripeGateway.js) verifies `Stripe-Signature` (`t=...`, `v1=...`) within a 5-minute window via timing-safe HMAC-SHA256 (`crypto.timingSafeEqual` over `${timestamp}.${rawBody}`) using `PAYMENT_GATEWAY_WEBHOOK_SECRET` (`whsec_...`), maps `checkout.session.completed` / `checkout.session.async_payment_succeeded` (`payment_status === "paid"` → `PAID`), `checkout.session.async_payment_failed` / `payment_intent.payment_failed` (`FAILED`), `checkout.session.expired` (`CANCELLED`), and acknowledges informational events cleanly with HTTP 200 `{ received: true, ignored: true }`.
    - `applyGatewaySettlement()` runs a Firestore transaction: verifies `amountPkr` matches the stored payment within `0.01`, generates receipt number `KBG-YYYYMMDD-<6CHARS>`, sets `payments/{paymentId}.status = "PAID"` (or `"FAILED"`), and updates `bills/{billId}.status = "PAID"` + `paidAt`.
 5. **Active Reconciliation Fallback:**
-   - If the resident returns before the webhook arrives, tapping **Check Payment Status** invokes `ResidentPaymentsViewModel.verifyActiveGatewayStatus()` → `verifyPaymentStatus` Cloud Function or `POST /verifyPaymentStatus` → `verifyPaymentStatusForCaller()` → `SafepayGateway.fetchPaymentStatus()` calling Safepay's `GET /reporter/api/v1/payments/{tracker}` with `X-SFPY-MERCHANT-SECRET` and running `applyGatewaySettlement()`.
+   - If the resident returns before the webhook arrives, tapping **Check Payment Status** invokes `ResidentPaymentsViewModel.verifyActiveGatewayStatus()` → `verifyPaymentStatus` Cloud Function or `POST /verifyPaymentStatus` → `verifyPaymentStatusForCaller()` → `StripeGateway.fetchPaymentStatus()` calling `GET https://api.stripe.com/v1/checkout/sessions/{id}` and running `applyGatewaySettlement()`.
    - Once `payments/{paymentId}` transitions to `PAID`, `PayBillScreen` immediately renders the Lottie celebration view (`PaymentSuccessLottieView`) with PDF receipt Download/Share buttons.
 
 ---
 
 ### 9. Manual Bill Payment (Account Settings, ML Kit Receipt OCR, JPEG Compression & Lottie)
 
-**What it does:** Lets admins configure society Bank Transfer, Raast, Mobile Wallet, payment instructions, and optional Safepay Gateway Server URL; lets residents copy account details, upload a transfer receipt photo, auto-extract Transaction ID & PKR Amount using **on-device ML Kit OCR**, compress the photo into a Firestore-safe JPEG data URI (no Firebase Storage needed), submit atomically, and see a Lottie success animation.
+**What it does:** Lets admins configure society Bank Transfer, Raast, Mobile Wallet, payment instructions, and optional Online Gateway Server URL; lets residents copy account details, upload a transfer receipt photo, auto-extract Transaction ID & PKR Amount using **on-device ML Kit OCR**, compress the photo into a Firestore-safe JPEG data URI (no Firebase Storage needed), submit atomically, and see a Lottie success animation.
 
 **Start-to-End Flow & Code Locations:**
 1. **Admin Account Settings:**
@@ -398,8 +398,8 @@ Native Android application and backend for **KB Gardens (Khuda Bakhsh Housing Pr
 | [`functions/index.js`](functions/index.js) | Firebase Cloud Functions v2: `getAdminSetupStatus`, `initializeFirstAdmin`, `createPayment`, `paymentGatewayWebhook`, `verifyPaymentStatus`, `paymentReturn`, 6 Firestore FCM triggers, and daily `sendDueBillReminders`. |
 | [`functions/server.js`](functions/server.js) | Standalone Spark-compatible Node.js HTTP server exposing `/health`, `/createPayment`, `/verifyPaymentStatus`, `/paymentGatewayWebhook`, `/paymentReturn`. |
 | [`functions/paymentService.js`](functions/paymentService.js) | Shared transactional payment creation, webhook settlement, Reporter API reconciliation, receipt number generation, and HTML return page renderer. |
-| [`functions/gateway/*`](functions/gateway/) | `PaymentGateway.js` interface, `index.js` factory, `SafepayGateway.js`, `HmacHostedGateway.js`. |
-| [`functions/test/safepayGateway.test.js`](functions/test/safepayGateway.test.js) | Node `node:test` suite verifying Safepay checkout creation, HMAC webhook verification, and `server.js` endpoints. |
+| [`functions/gateway/*`](functions/gateway/) | `PaymentGateway.js` interface, `index.js` factory, `StripeGateway.js`, `SafepayGateway.js`, `HmacHostedGateway.js`. |
+| [`functions/test/*`](functions/test/) | Node `node:test` suites (`stripeGateway.test.js`, `safepayGateway.test.js`) verifying Stripe & Safepay checkout creation, HMAC webhook verification, status checks, and `server.js` endpoints. |
 | [`web/backend/*`](web/backend/) | Partial Python/FastAPI/MongoDB scaffold (`app/config.py`, `app/db.py` indexes + demo dataset seeder, `seed_db.py`, `app/security.py` PBKDF2 + HS256 JWT auth); no HTTP route handlers are wired yet. |
 
 ---
@@ -442,7 +442,7 @@ Native Android application and backend for **KB Gardens (Khuda Bakhsh Housing Pr
   ```bash
   ./gradlew assembleRelease testDebugUnitTest
   ```
-- **Cloud Functions / Safepay Unit Tests:**
+- **Cloud Functions / Payment Gateway Unit Tests:**
   ```bash
   cd functions && npm test
   ```
@@ -453,18 +453,19 @@ Native Android application and backend for **KB Gardens (Khuda Bakhsh Housing Pr
 ## Payment Gateway Deployment (Free Spark Plan or Blaze)
 
 ### Option A — Free Firebase Spark Plan (No Blaze Upgrade Required)
-Use the standalone Safepay server ([`functions/server.js`](functions/server.js)) with Firebase Auth + Firestore on the **free Spark plan** and host it on any free Node.js platform (Render via [`render.yaml`](render.yaml), Railway, Koyeb, Fly.io) or locally via `cloudflared`/`ngrok`:
+Use the standalone payment gateway server ([`functions/server.js`](functions/server.js)) with Firebase Auth + Firestore on the **free Spark plan** and host it on any free Node.js platform (Render via [`render.yaml`](render.yaml), Railway, Koyeb, Fly.io) or locally via `cloudflared`/`ngrok`:
 1. Generate a **Firebase Service Account JSON** in **Firebase Console → Project Settings → Service Accounts → Generate new private key**.
 2. Set environment variables on your Node host (see [`functions/.env.example`](functions/.env.example)):
-   - `PAYMENT_GATEWAY_PROVIDER=SAFEPAY`
-   - `PAYMENT_GATEWAY_ENV=sandbox` (switch to `production` when live)
-   - `PAYMENT_GATEWAY_API_KEY`, `PAYMENT_GATEWAY_SECRET_KEY`, `PAYMENT_GATEWAY_WEBHOOK_SECRET` (from Safepay Dashboard)
+   - `PAYMENT_GATEWAY_PROVIDER=STRIPE` (or `SAFEPAY` / `HOSTED_GATEWAY`)
+   - `PAYMENT_GATEWAY_ENV=test` (auto-detected from `sk_test_` / `sk_live_`; switch to `live` in production)
+   - `PAYMENT_GATEWAY_SECRET_KEY` (Stripe `sk_test_...` / `sk_live_...`, or `STRIPE_SECRET_KEY`)
+   - `PAYMENT_GATEWAY_WEBHOOK_SECRET` (Stripe webhook signing secret `whsec_...`, or `STRIPE_WEBHOOK_SECRET`)
    - `FIREBASE_SERVICE_ACCOUNT_JSON` (raw or base64-encoded service account JSON)
    - `PUBLIC_BASE_URL` (your deployed HTTPS URL, e.g. `https://kb-gardens-pay.onrender.com`)
-3. Start the server (`cd functions && npm install && npm start`), register `<PUBLIC_BASE_URL>/paymentGatewayWebhook` in your Safepay Dashboard, and paste `<PUBLIC_BASE_URL>` into **Admin → Payment Account Settings → Safepay Gateway Server URL**.
+3. Start the server (`cd functions && npm install && npm start`), create a Stripe Webhook endpoint pointing to `<PUBLIC_BASE_URL>/paymentGatewayWebhook` (listening to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, and `payment_intent.payment_failed`), and paste `<PUBLIC_BASE_URL>` into **Admin → Payment Account Settings → Payment Gateway Server URL**.
 
 ### Option B — Firebase Cloud Functions (Blaze Plan)
-1. **Install & Configure Safepay Gateway Secrets:**
+1. **Install & Configure Stripe Gateway Secrets:**
    ```bash
    cd functions
    npm install
@@ -474,11 +475,12 @@ Use the standalone Safepay server ([`functions/server.js`](functions/server.js))
    firebase login
    firebase use <your-project-id>
 
-   firebase functions:secrets:set PAYMENT_GATEWAY_API_KEY
    firebase functions:secrets:set PAYMENT_GATEWAY_SECRET_KEY
    firebase functions:secrets:set PAYMENT_GATEWAY_WEBHOOK_SECRET
+   # Optional for Safepay only:
+   # firebase functions:secrets:set PAYMENT_GATEWAY_API_KEY
    ```
-   To switch from Safepay **Sandbox** to **Production**, set `PAYMENT_GATEWAY_ENV=production` in `functions/.env` and register `https://<region>-<project-id>.cloudfunctions.net/paymentGatewayWebhook` in your Safepay Dashboard.
+   To switch from Stripe **Test** to **Live**, set `PAYMENT_GATEWAY_ENV=live` (with your `sk_live_...` and live `whsec_...` secrets) in `functions/.env` and register `https://<region>-<project-id>.cloudfunctions.net/paymentGatewayWebhook` in your Stripe Dashboard under **Developers → Webhooks**.
 2. **Deploy Security Rules, Functions, and Scheduled Jobs:**
    ```bash
    firebase deploy --only firestore:rules,functions

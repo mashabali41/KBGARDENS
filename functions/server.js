@@ -2,6 +2,7 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const { createPaymentGateway } = require("./gateway");
+const { createRedisCacheFromEnv } = require("./redisCache");
 const {
   PaymentServiceError,
   createPaymentForResident,
@@ -45,19 +46,31 @@ function initFirebaseAdmin() {
 
 function buildGatewayFromEnv() {
   return createPaymentGateway({
-    provider: process.env.PAYMENT_GATEWAY_PROVIDER || "SAFEPAY",
-    environment: process.env.PAYMENT_GATEWAY_ENV || "sandbox",
+    provider: process.env.PAYMENT_GATEWAY_PROVIDER || "STRIPE",
+    environment: process.env.PAYMENT_GATEWAY_ENV || "",
     checkoutBaseUrl: process.env.PAYMENT_GATEWAY_CHECKOUT_BASE_URL || "",
-    apiKey: process.env.PAYMENT_GATEWAY_API_KEY || process.env.SAFEPAY_API_KEY || "",
-    secretKey: process.env.PAYMENT_GATEWAY_SECRET_KEY || process.env.SAFEPAY_SECRET_KEY || "",
+    apiKey:
+      process.env.PAYMENT_GATEWAY_API_KEY ||
+      process.env.STRIPE_PUBLISHABLE_KEY ||
+      process.env.SAFEPAY_API_KEY ||
+      "",
+    secretKey:
+      process.env.PAYMENT_GATEWAY_SECRET_KEY ||
+      process.env.STRIPE_SECRET_KEY ||
+      process.env.SAFEPAY_SECRET_KEY ||
+      "",
     webhookSecret:
-      process.env.PAYMENT_GATEWAY_WEBHOOK_SECRET || process.env.SAFEPAY_WEBHOOK_SECRET || "",
+      process.env.PAYMENT_GATEWAY_WEBHOOK_SECRET ||
+      process.env.STRIPE_WEBHOOK_SECRET ||
+      process.env.SAFEPAY_WEBHOOK_SECRET ||
+      "",
   });
 }
 
-function createServer({ db, auth, gateway, publicBaseUrl = "" } = {}) {
+function createServer({ db, auth, gateway, publicBaseUrl = "", cache = null } = {}) {
   const resolvedDb = db || getFirebaseAdmin().firestore();
   const resolvedAuth = auth || getFirebaseAdmin().auth();
+  const activeCache = cache || createRedisCacheFromEnv();
 
   return http.createServer(async (req, res) => {
     setCorsHeaders(res);
@@ -75,9 +88,10 @@ function createServer({ db, auth, gateway, publicBaseUrl = "" } = {}) {
       if (req.method === "GET" && (pathname === "/" || pathname === "/health")) {
         sendJson(res, 200, {
           ok: true,
-          service: "kb-gardens-safepay-gateway",
+          service: "kb-gardens-payment-gateway",
           provider: activeGateway.providerName,
-          environment: process.env.PAYMENT_GATEWAY_ENV || "sandbox",
+          environment: process.env.PAYMENT_GATEWAY_ENV || "test",
+          redis: activeCache.status(),
         });
         return;
       }
@@ -99,6 +113,7 @@ function createServer({ db, auth, gateway, publicBaseUrl = "" } = {}) {
           headers: req.headers,
           rawBody,
           body,
+          cache: activeCache,
         });
         sendJson(res, result.statusCode, result.body);
         return;
@@ -121,6 +136,7 @@ function createServer({ db, auth, gateway, publicBaseUrl = "" } = {}) {
           returnUrl,
           cancelUrl: buildCancelReturnUrl(returnUrl),
           webhookUrl,
+          cache: activeCache,
         });
         sendJson(res, 200, result);
         return;
@@ -135,6 +151,7 @@ function createServer({ db, auth, gateway, publicBaseUrl = "" } = {}) {
           gateway: activeGateway,
           uid: decodedToken.uid,
           paymentId: body.paymentId,
+          cache: activeCache,
         });
         sendJson(res, 200, result);
         return;
@@ -236,7 +253,7 @@ if (require.main === module) {
   const server = createServer();
   server.listen(port, "0.0.0.0", () => {
     const gw = buildGatewayFromEnv();
-    console.log(`KB Gardens Safepay server listening on port ${port} (${gw.providerName})`);
+    console.log(`KB Gardens payment gateway server listening on port ${port} (${gw.providerName})`);
   });
 }
 

@@ -26,7 +26,8 @@ data class ComplaintVisionAnalysis(
     val suggestedUrgency: String?,
     val summary: String,
     val guidanceTip: String = "",
-    val isGeminiFallback: Boolean = false
+    val isGeminiFallback: Boolean = false,
+    val cacheHit: Boolean = false
 ) {
     val isOnDeviceOcrFallback: Boolean
         get() = modelName == MODEL_ON_DEVICE_OCR

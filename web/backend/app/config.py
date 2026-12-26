@@ -33,6 +33,12 @@ YOLO_IMGSZ: int = int(os.getenv("YOLO_IMGSZ", "640"))
 YOLO_REQUIRE_FIREBASE_AUTH: bool = os.getenv("YOLO_REQUIRE_FIREBASE_AUTH", "false").lower() == "true"
 FIREBASE_PROJECT_ID: str = os.getenv("FIREBASE_PROJECT_ID", "").strip()
 
+REDIS_URL: str = os.getenv("REDIS_URL", "").strip()
+UPSTASH_REDIS_REST_URL: str = os.getenv("UPSTASH_REDIS_REST_URL", "").strip()
+UPSTASH_REDIS_REST_TOKEN: str = os.getenv("UPSTASH_REDIS_REST_TOKEN", "").strip()
+VISION_CACHE_TTL_SECONDS: int = int(os.getenv("VISION_CACHE_TTL_SECONDS", "3600"))
+VISION_RATE_LIMIT_PER_MIN: int = int(os.getenv("VISION_RATE_LIMIT_PER_MIN", "30"))
+
 MODELS_DIR.mkdir(parents=True, exist_ok=True)
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 (UPLOADS_DIR / "receipts").mkdir(parents=True, exist_ok=True)

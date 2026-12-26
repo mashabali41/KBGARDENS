@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import time
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -11,7 +12,17 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 
-from .config import FIREBASE_PROJECT_ID, YOLO_REQUIRE_FIREBASE_AUTH
+from .config import (
+    FIREBASE_PROJECT_ID,
+    VISION_CACHE_TTL_SECONDS,
+    VISION_RATE_LIMIT_PER_MIN,
+    YOLO_REQUIRE_FIREBASE_AUTH,
+)
+from .redis_cache import (
+    VisionRedisCache,
+    build_vision_cache_key,
+    vision_cache as default_vision_cache,
+)
 from .yolo_service import (
     ComplaintVisionService,
     InvalidImageError,
@@ -29,6 +40,10 @@ router = APIRouter(prefix="/api/v1/complaints", tags=["complaint-vision"])
 
 def get_vision_service() -> ComplaintVisionService:
     return default_vision_service
+
+
+def get_vision_cache() -> VisionRedisCache:
+    return default_vision_cache
 
 
 def verify_optional_firebase_caller(
@@ -70,7 +85,12 @@ def _decode_base64_image(raw_value: str) -> bytes:
 @router.get("/vision-classes")
 def list_vision_classes(
     service: ComplaintVisionService = Depends(get_vision_service),
+    cache: VisionRedisCache = Depends(get_vision_cache),
 ) -> Dict[str, Any]:
+    cache_key = f"kb:vision:classes:{len(service.class_mapping)}:{service.model_path}"
+    cached = cache.get_json(cache_key)
+    if cached is not None:
+        return cached
     classes = [
         {
             "classId": idx,
@@ -80,10 +100,12 @@ def list_vision_classes(
         }
         for idx, (name, meta) in enumerate(service.class_mapping.items())
     ]
-    return {
+    payload = {
         "modelStatus": service.status(),
         "classes": classes,
     }
+    cache.set_json(cache_key, payload, ttl_seconds=300)
+    return payload
 
 
 @router.post("/analyze-photo")
@@ -91,9 +113,21 @@ async def analyze_complaint_photo(
     request: Request,
     conf: Optional[float] = Query(default=None, ge=0.05, le=0.95),
     iou: Optional[float] = Query(default=None, ge=0.10, le=0.95),
-    _caller: Optional[Dict[str, Any]] = Depends(verify_optional_firebase_caller),
+    caller: Optional[Dict[str, Any]] = Depends(verify_optional_firebase_caller),
     service: ComplaintVisionService = Depends(get_vision_service),
+    cache: VisionRedisCache = Depends(get_vision_cache),
 ) -> Dict[str, Any]:
+    client_host = request.client.host if request.client else "anonymous"
+    caller_key = str((caller or {}).get("uid") or client_host)
+    if VISION_RATE_LIMIT_PER_MIN > 0:
+        recent_requests = cache.increment_with_ttl(f"kb:vision:rl:{caller_key}", ttl_seconds=60)
+        if recent_requests > VISION_RATE_LIMIT_PER_MIN:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many photo scans in a short time. Please wait a moment and retry.",
+                headers={"Retry-After": "15"},
+            )
+
     content_type = (request.headers.get("content-type") or "").lower()
     effective_conf = conf
     effective_iou = iou
@@ -125,8 +159,18 @@ async def analyze_complaint_photo(
             detail="Image exceeds 10 MB limit.",
         )
 
+    cache_key = build_vision_cache_key(image_bytes, effective_conf, effective_iou)
+    lookup_started = time.perf_counter()
+    cached_result = cache.get_json(cache_key)
+    if cached_result is not None:
+        return {
+            **cached_result,
+            "cacheHit": True,
+            "inferenceMs": round((time.perf_counter() - lookup_started) * 1000.0, 2),
+        }
+
     try:
-        return service.analyze_image_bytes(image_bytes, conf=effective_conf, iou=effective_iou)
+        analysis = service.analyze_image_bytes(image_bytes, conf=effective_conf, iou=effective_iou)
     except InvalidImageError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except ModelNotReadyError as exc:
@@ -134,3 +178,9 @@ async def analyze_complaint_photo(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=str(exc),
         ) from exc
+
+    cache.set_json(cache_key, analysis, ttl_seconds=VISION_CACHE_TTL_SECONDS)
+    return {
+        **analysis,
+        "cacheHit": False,
+    }

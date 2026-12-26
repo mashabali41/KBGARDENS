@@ -29,10 +29,10 @@ const PAYMENT_GATEWAY_WEBHOOK_SECRET = defineSecret("PAYMENT_GATEWAY_WEBHOOK_SEC
 
 // Non-secret gateway configuration via Firebase parameterized config (.env / deploy params).
 const PAYMENT_GATEWAY_PROVIDER = defineString("PAYMENT_GATEWAY_PROVIDER", {
-  default: "SAFEPAY",
+  default: "STRIPE",
 });
 const PAYMENT_GATEWAY_ENV = defineString("PAYMENT_GATEWAY_ENV", {
-  default: "sandbox",
+  default: "test",
 });
 const PAYMENT_GATEWAY_CHECKOUT_BASE_URL = defineString("PAYMENT_GATEWAY_CHECKOUT_BASE_URL", {
   default: "",

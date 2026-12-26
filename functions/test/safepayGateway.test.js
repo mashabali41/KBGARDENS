@@ -466,3 +466,150 @@ test("Standalone Spark server handles /health, /paymentReturn, /createPayment, a
   const returnHtml = await returnRes.text();
   assert.ok(returnHtml.includes("Payment Submitted"));
 });
+
+test("RedisCache reuses idempotent checkout session, caches payment status, and invalidates on webhook", async () => {
+  const { RedisCache } = require("../redisCache");
+  const cache = new RedisCache();
+  let sessionCallCount = 0;
+
+  const store = {
+    users: new Map([["res_1", { active: true, role: "resident", plotId: "St#1_P1", name: "Ahmed" }]]),
+    bills: new Map([["bill_200", { plotId: "St#1_P1", plotNumber: "1", street: "St#1", utilityType: "WATER", billingMonth: "2026-12", amountPkr: 1500, status: "UNPAID" }]]),
+    payments: new Map(),
+  };
+
+  function makeDocRef(collectionName, id) {
+    const col = store[collectionName];
+    return {
+      id,
+      async get() {
+        const data = col.get(id);
+        return { exists: Boolean(data), id, data: () => (data ? { ...data } : undefined) };
+      },
+    };
+  }
+
+  let seq = 1;
+  const mockDb = {
+    collection(name) {
+      return {
+        doc(id) {
+          return makeDocRef(name, id || `pay_cached_${seq++}`);
+        },
+        where() {
+          return { limit: () => ({ get: async () => ({ empty: true, docs: [] }) }) };
+        },
+      };
+    },
+    async runTransaction(fn) {
+      const tx = {
+        get: async (ref) => ref.get(),
+        set: (ref, data) => {
+          const col = ref.id.startsWith("bill_") ? store.bills : store.payments;
+          col.set(ref.id, { ...data });
+        },
+        update: (ref, data) => {
+          const col = ref.id.startsWith("bill_") ? store.bills : store.payments;
+          col.set(ref.id, { ...(col.get(ref.id) || {}), ...data });
+        },
+      };
+      return fn(tx);
+    },
+  };
+
+  const mockAuth = { verifyIdToken: async () => ({ uid: "res_1" }) };
+  const webhookSecret = "whsec_redis_test";
+  let statusFetchCount = 0;
+  const mockGateway = {
+    providerName: "SAFEPAY_SANDBOX",
+    async createCheckoutSession({ paymentId }) {
+      sessionCallCount += 1;
+      return {
+        checkoutUrl: `https://sandbox.api.getsafepay.com/embedded/?tracker=trk_${sessionCallCount}&order_id=${paymentId}`,
+        gatewaySessionId: `trk_${sessionCallCount}`,
+        gatewayOrderRef: `KBG-SP-${sessionCallCount}`,
+      };
+    },
+    async fetchPaymentStatus() {
+      statusFetchCount += 1;
+      return { supported: true, outcome: "PENDING", gatewayTransactionId: null };
+    },
+    verifyAndParseWebhook({ headers, rawBody }) {
+      const sig = crypto.createHmac("sha256", Buffer.from(webhookSecret, "utf8")).update(rawBody).digest("hex");
+      if (headers["x-sfpy-signature"] !== sig) return { valid: false };
+      return { valid: true, paymentId: "pay_cached_1", gatewaySessionId: "trk_1", outcome: "PAID", amountPkr: 1500, gatewayTransactionId: "tx_ok_1", eventId: "evt_r1" };
+    },
+  };
+
+  const server = createServer({ db: mockDb, auth: mockAuth, gateway: mockGateway, cache });
+
+  async function callApi(method, urlPath, { headers = {}, body = "" } = {}) {
+    return new Promise((resolve, reject) => {
+      const req = Readable.from(body ? [Buffer.from(body)] : []);
+      req.method = method;
+      req.url = urlPath;
+      req.headers = headers;
+      const chunks = [];
+      const res = {
+        statusCode: 200,
+        setHeader() {},
+        writeHead(code) { this.statusCode = code; },
+        end(chunk) {
+          if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+          const text = Buffer.concat(chunks).toString("utf8");
+          resolve({ status: this.statusCode, json: async () => JSON.parse(text) });
+        },
+      };
+      req.on("error", reject);
+      server.emit("request", req, res);
+    });
+  }
+
+  const first = await callApi("POST", "/createPayment", {
+    headers: { authorization: "Bearer tok" },
+    body: JSON.stringify({ billId: "bill_200" }),
+  });
+  assert.equal(first.status, 200);
+  const firstJson = await first.json();
+  assert.equal(firstJson.cachedSession, false);
+  assert.equal(sessionCallCount, 1);
+
+  const second = await callApi("POST", "/createPayment", {
+    headers: { authorization: "Bearer tok" },
+    body: JSON.stringify({ billId: "bill_200" }),
+  });
+  assert.equal(second.status, 200);
+  const secondJson = await second.json();
+  assert.equal(secondJson.cachedSession, true);
+  assert.equal(secondJson.paymentId, firstJson.paymentId);
+  assert.equal(sessionCallCount, 1);
+
+  const check1 = await callApi("POST", "/verifyPaymentStatus", {
+    headers: { authorization: "Bearer tok" },
+    body: JSON.stringify({ paymentId: firstJson.paymentId }),
+  });
+  const check1Json = await check1.json();
+  assert.equal(check1Json.cached, false);
+  assert.equal(statusFetchCount, 1);
+
+  const check2 = await callApi("POST", "/verifyPaymentStatus", {
+    headers: { authorization: "Bearer tok" },
+    body: JSON.stringify({ paymentId: firstJson.paymentId }),
+  });
+  const check2Json = await check2.json();
+  assert.equal(check2Json.cached, true);
+  assert.equal(statusFetchCount, 1);
+
+  const whRaw = Buffer.from(JSON.stringify({ ok: true }), "utf8");
+  const sig = crypto.createHmac("sha256", Buffer.from(webhookSecret, "utf8")).update(whRaw).digest("hex");
+  const wh = await callApi("POST", "/paymentGatewayWebhook", {
+    headers: { "x-sfpy-signature": sig },
+    body: whRaw,
+  });
+  assert.equal(wh.status, 200);
+
+  const health = await callApi("GET", "/health");
+  const healthJson = await health.json();
+  assert.equal(healthJson.redis.backend, "memory-fallback");
+  assert.ok(healthJson.redis.hits >= 2);
+});

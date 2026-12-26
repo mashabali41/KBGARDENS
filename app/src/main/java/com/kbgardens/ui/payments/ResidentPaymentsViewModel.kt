@@ -244,6 +244,11 @@ class ResidentPaymentsViewModel @JvmOverloads constructor(
                     )
                 }
                 observeActiveGatewayPayment(session.paymentId)
+                if (session.cachedSession) {
+                    _snackbarEvents.trySend(
+                        PaymentSnackbarEvent("Resumed active checkout session instantly.")
+                    )
+                }
                 _gatewayCheckoutEvents.trySend(
                     GatewayCheckoutLaunchEvent(
                         paymentId = session.paymentId,
@@ -320,9 +325,12 @@ class ResidentPaymentsViewModel @JvmOverloads constructor(
                 val result = paymentRepository.verifyGatewayPaymentStatus(paymentId, gatewayServerUrl).await()
                 _uiState.update { it.copy(isCheckingGatewayStatus = false) }
                 if (result.status == Payment.STATUS_PENDING) {
-                    _snackbarEvents.trySend(
-                        PaymentSnackbarEvent("Still awaiting confirmation from payment gateway.")
-                    )
+                    val statusMessage = if (result.cached) {
+                        "Instant check: awaiting confirmation from payment gateway."
+                    } else {
+                        "Still awaiting confirmation from payment gateway."
+                    }
+                    _snackbarEvents.trySend(PaymentSnackbarEvent(statusMessage))
                 }
             } catch (e: CancellationException) {
                 throw e

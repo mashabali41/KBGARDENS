@@ -7,6 +7,7 @@ from typing import Any, Dict
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .redis_cache import vision_cache
 from .routes_vision import router as vision_router
 from .yolo_service import vision_service
 
@@ -34,4 +35,5 @@ def health_check() -> Dict[str, Any]:
         "status": "ok",
         "service": "kb-gardens-vision-api",
         "vision": vision_status,
+        "redis": vision_cache.status(),
     }
