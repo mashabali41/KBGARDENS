@@ -166,21 +166,7 @@ fun AdminPaymentsScreen(
             )
         },
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    contentColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    }
-                )
-            }
+            KbToastSnackbarHost(hostState = snackbarHostState, isError = lastSnackbarError)
         }
     ) { innerPadding ->
         Column(
@@ -191,7 +177,8 @@ fun AdminPaymentsScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .kb3dTilt(maxTiltDeg = 4.5f),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                 ),
@@ -204,17 +191,39 @@ fun AdminPaymentsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
-                        Text(
-                            text = "Pending Queue",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = "${uiState.pendingCount} awaiting review",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val pendingSubmitters = remember(uiState.allPayments) {
+                            uiState.allPayments
+                                .filter { it.status == Payment.STATUS_PENDING }
+                                .mapNotNull { it.residentName?.takeIf { n -> n.isNotBlank() } }
+                                .distinct()
+                                .map { KbAvatarEntry(label = it) }
+                        }
+                        if (pendingSubmitters.isNotEmpty()) {
+                            KbAvatarGroup(
+                                entries = pendingSubmitters,
+                                totalCount = pendingSubmitters.size,
+                                maxVisible = 3,
+                                avatarSize = 32.dp,
+                                overlap = 9.dp
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "Pending Queue",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            KbNumberPopInt(
+                                count = uiState.pendingCount,
+                                suffix = " awaiting review",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
@@ -222,8 +231,9 @@ fun AdminPaymentsScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        Text(
-                            text = BillFormatters.formatPkr(uiState.approvedTotalPkr),
+                        KbNumberPopAmount(
+                            amount = uiState.approvedTotalPkr,
+                            formatAmount = BillFormatters::formatPkr,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -502,7 +512,9 @@ internal fun AdminPaymentReviewDialog(
                         minLines = 2,
                         maxLines = 4,
                         enabled = !isProcessing,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kbErrorShake(rejectReasonError)
                     )
                 }
             }

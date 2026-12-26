@@ -181,21 +181,7 @@ fun BillDetailScreen(
             }
         },
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    contentColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    }
-                )
-            }
+            KbToastSnackbarHost(hostState = snackbarHostState, isError = lastSnackbarError)
         }
     ) { innerPadding ->
         if (bill == null) {
@@ -488,7 +474,9 @@ fun BillDetailScreen(
             if (bill.status == Bill.STATUS_PAID && approvedPayment != null) {
                 val receiptNo = PaymentFormatters.resolveReceiptNumber(approvedPayment)
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .kb3dTilt(maxTiltDeg = 4.5f),
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                     )
@@ -499,12 +487,13 @@ fun BillDetailScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Receipt,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                            KbSuccessCheck(
+                                visible = true,
+                                size = 34.dp,
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = 2.6.dp
                             )
                             Column {
                                 Text(

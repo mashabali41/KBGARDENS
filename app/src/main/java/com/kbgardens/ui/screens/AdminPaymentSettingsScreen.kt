@@ -108,21 +108,7 @@ fun AdminPaymentSettingsScreen(
             )
         },
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    contentColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    }
-                )
-            }
+            KbToastSnackbarHost(hostState = snackbarHostState, isError = lastSnackbarError)
         }
     ) { innerPadding ->
         if (uiState.isLoading) {
@@ -354,24 +340,26 @@ fun AdminPaymentSettingsScreen(
                 ) {
                     SettingsSectionHeader(
                         icon = Icons.Default.CreditCard,
-                        title = "Online Safepay Gateway (Spark / External Server)"
+                        title = "Online Gateway Server (Stripe / Spark Mode)"
                     )
                     Text(
-                        text = "Optional: If using the free Firebase Spark plan without Cloud Functions, paste the HTTPS URL of your hosted Safepay server (e.g. Render/Railway). Leave blank to use Firebase Cloud Functions.",
+                        text = "Optional: If using the free Firebase Spark plan without Cloud Functions, paste the HTTPS URL of your hosted Stripe gateway server (e.g. Render/Railway). Leave blank to use Firebase Cloud Functions.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = form.gatewayServerUrl,
                         onValueChange = settingsViewModel::onGatewayServerUrlChanged,
-                        label = { Text("Safepay Gateway Server URL (Optional)") },
+                        label = { Text("Payment Gateway Server URL (Optional)") },
                         placeholder = { Text("https://kb-gardens-pay.onrender.com") },
                         isError = form.gatewayServerUrlError != null,
                         supportingText = form.gatewayServerUrlError?.let { { Text(it) } },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         enabled = !uiState.isSaving,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kbErrorShake(form.gatewayServerUrlError)
                     )
                 }
             }

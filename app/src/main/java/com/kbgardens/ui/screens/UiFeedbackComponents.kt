@@ -92,23 +92,9 @@ internal fun ShimmerListPlaceholder(
     cardHeight: Dp = 118.dp,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val progress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1000f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "shimmerOffset"
-    )
-
-    val base = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-    val highlight = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
-    val brush = Brush.linearGradient(
-        colors = listOf(base, highlight, base),
-        start = Offset(progress - 300f, 0f),
-        end = Offset(progress, 220f)
+    val brush = rememberKbOrganicShimmerBrush(
+        baseColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+        highlightColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
     )
 
     LazyColumn(
@@ -125,8 +111,9 @@ internal fun ShimmerListPlaceholder(
                     .fillMaxWidth()
                     .height(cardHeight),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                )
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
             ) {
                 Column(
                     modifier = Modifier
@@ -136,35 +123,48 @@ internal fun ShimmerListPlaceholder(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(0.45f)
-                                .height(18.dp)
-                                .clip(MaterialTheme.shapes.small)
-                                .background(brush)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(brush)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.55f)
+                                    .height(16.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(brush)
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .width(64.dp)
-                                .height(18.dp)
-                                .clip(MaterialTheme.shapes.small)
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(50))
                                 .background(brush)
                         )
                     }
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.32f)
+                            .fillMaxWidth(0.36f)
                             .height(22.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(brush)
                     )
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.75f)
-                            .height(14.dp)
-                            .clip(MaterialTheme.shapes.small)
+                            .fillMaxWidth(0.78f)
+                            .height(13.dp)
+                            .clip(RoundedCornerShape(8.dp))
                             .background(brush)
                     )
                 }
@@ -260,6 +260,7 @@ internal fun KbErrorState(
         contentAlignment = Alignment.Center
     ) {
         Column(
+            modifier = Modifier.kbErrorShake(message),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -352,8 +353,8 @@ internal fun LanguageAndThemeTopActions(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Icon(
-                    imageVector = if (isCurrentlyDark) Icons.Default.DarkMode else Icons.Default.LightMode,
+                KbIconSwap(
+                    icon = if (isCurrentlyDark) Icons.Default.DarkMode else Icons.Default.LightMode,
                     contentDescription = null,
                     tint = KbCream,
                     modifier = Modifier.size(16.dp)
@@ -644,7 +645,9 @@ internal fun KbHeroHeaderCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .kb3dTilt(maxTiltDeg = 6.5f),
         shape = MaterialTheme.shapes.large,
         shadowElevation = 4.dp,
         border = BorderStroke(1.dp, KbGold.copy(alpha = 0.45f))
@@ -724,10 +727,11 @@ internal fun KbHeroHeaderCard(
                             shape = RoundedCornerShape(50),
                             border = BorderStroke(1.dp, KbGold.copy(alpha = 0.65f))
                         ) {
-                            Text(
+                            KbShimmerText(
                                 text = badgeText,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = KbCream,
+                                baseColor = KbCream.copy(alpha = 0.88f),
+                                highlightColor = Color.White,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
@@ -755,6 +759,7 @@ internal fun KbQuickActionTile(
         onClick = onClick,
         modifier = modifier
             .heightIn(min = 122.dp)
+            .kbCardHover(hoverElevation = 7.dp, restElevation = 2.dp)
             .kbMagnetic(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(

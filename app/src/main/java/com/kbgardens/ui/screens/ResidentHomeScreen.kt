@@ -1,6 +1,7 @@
 package com.kbgardens.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -103,6 +105,7 @@ fun ResidentHomeScreen(
     val isCurrentlyDark = LocalIsDarkTheme.current
     var showAppearanceDialog by remember { mutableStateOf(false) }
     var showSignOutDialog by remember { mutableStateOf(false) }
+    var quickFabExpanded by remember { mutableStateOf(false) }
 
     if (showAppearanceDialog) {
         AppearanceAndLanguageDialog(
@@ -159,6 +162,40 @@ fun ResidentHomeScreen(
                     titleContentColor = MaterialTheme.colorScheme.onPrimary,
                     actionIconContentColor = MaterialTheme.colorScheme.onPrimary
                 )
+            )
+        },
+        floatingActionButton = {
+            val nextPayableId = billsUiState.unpaidBills.firstOrNull()?.id
+            val gooeyActions = remember(nextPayableId) {
+                listOf(
+                    KbGooeyFabAction(
+                        label = if (nextPayableId != null) "Pay Next Bill" else "View Bills",
+                        icon = Icons.Default.Payment,
+                        onClick = {
+                            if (nextPayableId != null) onPayBill(nextPayableId) else onOpenBills()
+                        }
+                    ),
+                    KbGooeyFabAction(
+                        label = "New Complaint",
+                        icon = Icons.Default.ReportProblem,
+                        onClick = onOpenComplaints
+                    ),
+                    KbGooeyFabAction(
+                        label = "Ask AI Guide",
+                        icon = Icons.Default.AutoAwesome,
+                        onClick = onOpenAiAssistant
+                    ),
+                    KbGooeyFabAction(
+                        label = "Society Map",
+                        icon = Icons.Default.Map,
+                        onClick = onOpenSocietyMap
+                    )
+                )
+            }
+            KbGooeyPlusFab(
+                actions = gooeyActions,
+                expanded = quickFabExpanded,
+                onExpandedChange = { quickFabExpanded = it }
             )
         }
     ) { innerPadding ->
@@ -252,6 +289,7 @@ fun ResidentHomeScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .kb3dTilt(maxTiltDeg = 4.5f)
                     .kbVelocityTilt(scrollTilt),
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
@@ -286,32 +324,40 @@ fun ResidentHomeScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        if (billsUiState.isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else if (summary.totalDuePkr <= 0.0) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(14.dp)
+                        KbStateSwap(
+                            targetState = billsUiState.isLoading to (summary.totalDuePkr <= 0.0),
+                            label = "homeBillingBadgeSwap"
+                        ) { (loading, caughtUp) ->
+                            when {
+                                loading -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
                                     )
-                                    Text(
-                                        text = kbString(R.string.all_caught_up),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
+                                }
+                                caughtUp -> {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(50)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.CheckCircle,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = kbString(R.string.all_caught_up),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -335,15 +381,17 @@ fun ResidentHomeScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                                 )
-                                Text(
-                                    text = BillFormatters.formatPkr(summary.totalDuePkr),
+                                KbNumberPopAmount(
+                                    amount = summary.totalDuePkr,
+                                    formatAmount = BillFormatters::formatPkr,
                                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
                             if (billsUiState.unpaidBills.isNotEmpty()) {
-                                Text(
-                                    text = "${billsUiState.unpaidBills.size} unpaid",
+                                KbNumberPopInt(
+                                    count = billsUiState.unpaidBills.size,
+                                    suffix = " unpaid",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -358,6 +406,8 @@ fun ResidentHomeScreen(
                         DashboardMetricTile(
                             label = kbString(R.string.overdue),
                             value = "${summary.overdueCount} bill(s)",
+                            countValue = summary.overdueCount,
+                            countSuffix = " bill(s)",
                             containerColor = if (summary.overdueCount > 0) {
                                 warnContainer
                             } else {
@@ -539,20 +589,40 @@ fun ResidentHomeScreen(
             KbSkeletonHandoff(
                 isLoading = announcementsUiState.isLoading,
                 skeleton = {
+                    val organicBrush = rememberKbOrganicShimmerBrush()
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(96.dp),
+                            .height(104.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                         ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.55f)
+                                    .height(16.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(organicBrush)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.85f)
+                                    .height(14.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(organicBrush)
+                            )
+                            KbShimmerText(
+                                text = "Syncing society updates...",
+                                style = MaterialTheme.typography.labelSmall
+                            )
                         }
                     }
                 }
@@ -581,10 +651,12 @@ private fun DashboardMetricTile(
     value: String,
     containerColor: androidx.compose.ui.graphics.Color,
     contentColor: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    countValue: Int? = null,
+    countSuffix: String = ""
 ) {
     Card(
-        modifier = modifier,
+        modifier = modifier.kb3dTilt(maxTiltDeg = 5f),
         colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
         Column(
@@ -596,11 +668,20 @@ private fun DashboardMetricTile(
                 style = MaterialTheme.typography.labelMedium,
                 color = contentColor.copy(alpha = 0.8f)
             )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = contentColor
-            )
+            if (countValue != null) {
+                KbNumberPopInt(
+                    count = countValue,
+                    suffix = countSuffix,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = contentColor
+                )
+            } else {
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = contentColor
+                )
+            }
         }
     }
 }

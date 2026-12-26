@@ -194,21 +194,7 @@ fun PayBillScreen(
             )
         },
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    contentColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    }
-                )
-            }
+            KbToastSnackbarHost(hostState = snackbarHostState, isError = lastSnackbarError)
         }
     ) { innerPadding ->
         if (showManualSuccessAnimation) {
@@ -331,23 +317,29 @@ fun PayBillScreen(
                 outerPadding = PaddingValues(vertical = 2.dp)
             )
 
-            if (selectedPayMode == 0) {
-                OnlineGatewayTabContent(
-                    bill = bill,
-                    isCreatingSession = paymentsUiState.isCreatingGatewaySession,
-                    isCheckingStatus = paymentsUiState.isCheckingGatewayStatus,
-                    activePaymentId = paymentsUiState.activeGatewayPaymentId,
-                    activePayment = activeGatewayPayment,
-                    onStartCheckout = {
-                        bill.id?.let(residentPaymentsViewModel::startOnlineGatewayPayment)
-                    },
-                    onCheckStatus = residentPaymentsViewModel::verifyActiveGatewayStatus,
-                    onReopenCheckout = { url ->
-                        launchCheckoutInCustomTab(context, url)
-                    },
-                    onResetSession = residentPaymentsViewModel::clearActiveGatewaySession
-                )
-            } else {
+            KbStateSwap(
+                targetState = selectedPayMode,
+                horizontalSlide = true,
+                label = "payBillModeSwap"
+            ) { payMode ->
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (payMode == 0) {
+                        OnlineGatewayTabContent(
+                            bill = bill,
+                            isCreatingSession = paymentsUiState.isCreatingGatewaySession,
+                            isCheckingStatus = paymentsUiState.isCheckingGatewayStatus,
+                            activePaymentId = paymentsUiState.activeGatewayPaymentId,
+                            activePayment = activeGatewayPayment,
+                            onStartCheckout = {
+                                bill.id?.let(residentPaymentsViewModel::startOnlineGatewayPayment)
+                            },
+                            onCheckStatus = residentPaymentsViewModel::verifyActiveGatewayStatus,
+                            onReopenCheckout = { url ->
+                                launchCheckoutInCustomTab(context, url)
+                            },
+                            onResetSession = residentPaymentsViewModel::clearActiveGatewaySession
+                        )
+                    } else {
                 ManualStepHeader(stepNumber = "1", title = "Transfer Amount to Any Society Account")
 
                 PaymentAccountDetailsCard(
@@ -394,11 +386,19 @@ fun PayBillScreen(
                     onValueChange = residentPaymentsViewModel::onTransactionIdChanged,
                     label = { Text("Transaction ID / Reference Number") },
                     placeholder = { Text("e.g. TID-1234567890") },
+                    trailingIcon = {
+                        KbDissolveClearButton(
+                            visible = form.transactionId.isNotEmpty() && !paymentsUiState.isSubmitting,
+                            onClear = { residentPaymentsViewModel.onTransactionIdChanged("") }
+                        )
+                    },
                     isError = form.transactionIdError != null,
                     supportingText = form.transactionIdError?.let { { Text(it) } },
                     singleLine = true,
                     enabled = !paymentsUiState.isSubmitting,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .kbErrorShake(form.transactionIdError)
                 )
 
                 val parsedFormAmount = form.amountText.trim().toDoubleOrNull()
@@ -438,10 +438,11 @@ fun PayBillScreen(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp
                             )
-                            Text(
+                            KbShimmerText(
                                 text = "Scanning receipt with ML Kit OCR to extract amount & transaction ID...",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                baseColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                highlightColor = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -624,6 +625,8 @@ fun PayBillScreen(
                         }
                     }
                 )
+                    }
+                }
             }
         }
     }
@@ -673,12 +676,12 @@ private fun OnlineGatewayTabContent(
                         }
                     }
                     Text(
-                        text = "Instant Online Checkout (Safepay)",
+                        text = "Instant Online Card Checkout (Stripe)",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
                     )
                 }
                 Text(
-                    text = "Pay ${BillFormatters.formatPkr(bill.amountPkr)} via Debit/Credit Card, Mobile Wallet, or Bank Transfer in a secure Safepay checkout tab. Status updates automatically once confirmed.",
+                    text = "Pay ${BillFormatters.formatPkr(bill.amountPkr)} securely by Debit/Credit Card via Stripe Checkout in an in-app browser tab. Your bill marks PAID automatically once confirmed.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -699,7 +702,7 @@ private fun OnlineGatewayTabContent(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Note: Enter your email below \"OR\" on Safepay Checkout to pay by card. If Safepay Sandbox returns a GPAY_INIT or PAYER_AUTH_ENROLLMENT error, switch to the Manual Receipt tab until Safepay activates your merchant channel.",
+                            text = "After completing Stripe Checkout, return to this screen—your receipt updates automatically via webhook, or tap Check Payment Status below. Manual bank/Raast/wallet uploads are available in the Manual Receipt tab.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -776,10 +779,11 @@ private fun OnlineGatewayTabContent(
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onTertiaryContainer
                             )
-                            Text(
+                            KbShimmerText(
                                 text = "Listening for Gateway Confirmation...",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                baseColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                highlightColor = MaterialTheme.colorScheme.primary
                             )
                         }
                         Text(
@@ -881,11 +885,20 @@ private fun PaymentSuccessLottieView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        LottieAnimation(
-            composition = composition,
-            iterations = 1,
-            modifier = Modifier.size(180.dp)
-        )
+        Box(contentAlignment = Alignment.BottomEnd) {
+            LottieAnimation(
+                composition = composition,
+                iterations = 1,
+                modifier = Modifier.size(180.dp)
+            )
+            KbSuccessCheck(
+                visible = true,
+                size = 52.dp,
+                color = MaterialTheme.colorScheme.primary,
+                strokeWidth = 3.5.dp,
+                modifier = Modifier.padding(6.dp)
+            )
+        }
         Spacer(modifier = Modifier.height(12.dp))
         Text(
             text = title,

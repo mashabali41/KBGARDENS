@@ -141,21 +141,7 @@ fun AdminComplaintsScreen(
             )
         },
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    contentColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    }
-                )
-            }
+            KbToastSnackbarHost(hostState = snackbarHostState, isError = lastSnackbarError)
         }
     ) { innerPadding ->
         Column(
@@ -177,12 +163,35 @@ fun AdminComplaintsScreen(
                 onStreetSelected = complaintsViewModel::onStreetFilterSelected
             )
 
-            Text(
-                text = "${uiState.filteredComplaints.size} complaints shown",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                KbNumberPopInt(
+                    count = uiState.filteredComplaints.size,
+                    suffix = " complaints shown",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val reporters = remember(uiState.filteredComplaints) {
+                    uiState.filteredComplaints
+                        .mapNotNull { it.residentName?.takeIf { n -> n.isNotBlank() } }
+                        .distinct()
+                        .map { KbAvatarEntry(label = it) }
+                }
+                if (reporters.isNotEmpty()) {
+                    KbAvatarGroup(
+                        entries = reporters,
+                        totalCount = reporters.size,
+                        maxVisible = 4,
+                        avatarSize = 26.dp,
+                        overlap = 7.dp
+                    )
+                }
+            }
 
             PullToRefreshBox(
                 isRefreshing = uiState.isRefreshing,
@@ -336,45 +345,18 @@ private fun AdminComplaintFilterBar(
                         }
                 }
 
-                ExposedDropdownMenuBox(
-                    expanded = streetExpanded,
-                    onExpandedChange = { streetExpanded = !streetExpanded },
+                val allStreetOption = AdminComplaintsUiState.FILTER_ALL
+                KbMorphingDropdown(
+                    label = "Street Filter",
+                    selectedLabel = if (streetFilter == allStreetOption) "All Streets (St#1–St#11)" else streetFilter,
+                    items = listOf(allStreetOption) + streets,
+                    itemLabel = { if (it == allStreetOption) "All Streets (St#1–St#11)" else it },
+                    selectedItem = streetFilter,
+                    onItemSelected = onStreetSelected,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                ) {
-                    OutlinedTextField(
-                        value = if (streetFilter == AdminComplaintsUiState.FILTER_ALL) "All Streets (St#1–St#11)" else streetFilter,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Street Filter") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = streetExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    )
-                    ExposedDropdownMenu(
-                        expanded = streetExpanded,
-                        onDismissRequest = { streetExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("All Streets (St#1–St#11)") },
-                            onClick = {
-                                onStreetSelected(AdminComplaintsUiState.FILTER_ALL)
-                                streetExpanded = false
-                            }
-                        )
-                        streets.forEach { street ->
-                            DropdownMenuItem(
-                                text = { Text(street) },
-                                onClick = {
-                                    onStreetSelected(street)
-                                    streetExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
+                )
 
                 if (activeExtraCount > 0) {
                     TextButton(
@@ -543,7 +525,9 @@ private fun ManageComplaintDialog(
                     minLines = 2,
                     maxLines = 4,
                     enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .kbErrorShake(replyError)
                 )
 
                 HorizontalDivider()

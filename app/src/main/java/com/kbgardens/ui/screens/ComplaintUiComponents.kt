@@ -75,16 +75,21 @@ internal fun ComplaintStatusChip(status: String?) {
         )
     }
 
-    Surface(
-        color = bgColor,
-        shape = MaterialTheme.shapes.small
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = textColor,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+    KbStateSwap(
+        targetState = label,
+        label = "complaintStatusChipSwap"
+    ) { displayLabel ->
+        Surface(
+            color = bgColor,
+            shape = MaterialTheme.shapes.small
+        ) {
+            Text(
+                text = displayLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = textColor,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
     }
 }
 
@@ -111,16 +116,21 @@ internal fun ComplaintUrgencyChip(urgency: String?) {
         )
     }
 
-    Surface(
-        color = bgColor,
-        shape = MaterialTheme.shapes.small
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = textColor,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+    KbStateSwap(
+        targetState = label,
+        label = "complaintStatusChipSwap"
+    ) { displayLabel ->
+        Surface(
+            color = bgColor,
+            shape = MaterialTheme.shapes.small
+        ) {
+            Text(
+                text = displayLabel,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = textColor,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            )
+        }
     }
 }
 
@@ -133,7 +143,10 @@ internal fun ComplaintCard(
 ) {
     Card(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .kbCardHover(hoverElevation = 7.dp, restElevation = 2.dp)
+            .kbDragLift(),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),

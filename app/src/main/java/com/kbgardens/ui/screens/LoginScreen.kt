@@ -203,6 +203,12 @@ fun LoginScreen(
                         leadingIcon = {
                             Icon(imageVector = Icons.Default.Email, contentDescription = null)
                         },
+                        trailingIcon = {
+                            KbDissolveClearButton(
+                                visible = uiState.loginEmail.isNotEmpty() && !uiState.isSubmitting,
+                                onClear = { authViewModel.onLoginEmailChanged("") }
+                            )
+                        },
                         isError = uiState.loginEmailError != null,
                         supportingText = uiState.loginEmailError?.let { error ->
                             { Text(text = error) }
@@ -213,7 +219,9 @@ fun LoginScreen(
                         ),
                         singleLine = true,
                         enabled = !uiState.isSubmitting,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kbErrorShake(uiState.loginEmailError)
                     )
 
                     OutlinedTextField(
@@ -225,8 +233,8 @@ fun LoginScreen(
                         },
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Icon(
-                                    imageVector = if (passwordVisible) {
+                                KbIconSwap(
+                                    icon = if (passwordVisible) {
                                         Icons.Default.VisibilityOff
                                     } else {
                                         Icons.Default.Visibility
@@ -235,7 +243,8 @@ fun LoginScreen(
                                         "Hide password"
                                     } else {
                                         "Show password"
-                                    }
+                                    },
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         },
@@ -261,7 +270,9 @@ fun LoginScreen(
                         ),
                         singleLine = true,
                         enabled = !uiState.isSubmitting,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kbErrorShake(uiState.loginPasswordError)
                     )
 
                     Row(
@@ -280,7 +291,9 @@ fun LoginScreen(
                         Surface(
                             color = MaterialTheme.colorScheme.errorContainer,
                             shape = MaterialTheme.shapes.small,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .kbErrorShake(uiState.errorMessage)
                         ) {
                             Text(
                                 text = uiState.errorMessage.orEmpty(),

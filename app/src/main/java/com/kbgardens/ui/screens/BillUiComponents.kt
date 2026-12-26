@@ -103,28 +103,33 @@ internal fun BillStatusBadge(
         )
     }
 
-    Surface(
-        color = bgColor,
-        shape = MaterialTheme.shapes.small
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+    KbStateSwap(
+        targetState = Triple(bgColor, textColor, label),
+        label = "billStatusBadgeSwap"
+    ) { (chipBg, chipFg, chipLabel) ->
+        Surface(
+            color = chipBg,
+            shape = MaterialTheme.shapes.small
         ) {
-            if (isOverdue) {
-                Icon(
-                    imageVector = Icons.Default.Warning,
-                    contentDescription = null,
-                    tint = textColor,
-                    modifier = Modifier.size(14.dp)
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (isOverdue) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = chipFg,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                Text(
+                    text = chipLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = chipFg
                 )
             }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = textColor
-            )
         }
     }
 }
@@ -300,7 +305,10 @@ internal fun BillSummaryCard(
     if (onClick != null) {
         Card(
             onClick = onClick,
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .kbCardHover(hoverElevation = 7.dp, restElevation = 2.dp)
+                .kbDragLift(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             border = border
@@ -309,7 +317,10 @@ internal fun BillSummaryCard(
         }
     } else {
         Card(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .kbCardHover(hoverElevation = 7.dp, restElevation = 2.dp)
+                .kbDragLift(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             border = border

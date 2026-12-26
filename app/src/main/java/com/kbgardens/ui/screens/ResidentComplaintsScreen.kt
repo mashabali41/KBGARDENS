@@ -201,21 +201,7 @@ fun ResidentComplaintsScreen(
             }
         },
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    contentColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    }
-                )
-            }
+            KbToastSnackbarHost(hostState = snackbarHostState, isError = lastSnackbarError)
         }
     ) { innerPadding ->
         Column(
@@ -397,36 +383,15 @@ private fun SubmitComplaintDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                ExposedDropdownMenuBox(
-                    expanded = categoryExpanded,
-                    onExpandedChange = { if (!isSubmitting) categoryExpanded = !categoryExpanded }
-                ) {
-                    OutlinedTextField(
-                        value = ComplaintFormatters.categoryDisplayName(selectedCategory),
-                        onValueChange = {},
-                        readOnly = true,
-                        enabled = !isSubmitting,
-                        label = { Text("Category") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    )
-                    ExposedDropdownMenu(
-                        expanded = categoryExpanded,
-                        onDismissRequest = { categoryExpanded = false }
-                    ) {
-                        ComplaintFormatters.CATEGORIES.forEach { category ->
-                            DropdownMenuItem(
-                                text = { Text(ComplaintFormatters.categoryDisplayName(category)) },
-                                onClick = {
-                                    onCategorySelected(category)
-                                    categoryExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
+                KbMorphingDropdown(
+                    label = "Category",
+                    selectedLabel = ComplaintFormatters.categoryDisplayName(selectedCategory),
+                    items = ComplaintFormatters.CATEGORIES,
+                    itemLabel = { ComplaintFormatters.categoryDisplayName(it) },
+                    selectedItem = selectedCategory,
+                    onItemSelected = onCategorySelected,
+                    enabled = !isSubmitting
+                )
 
                 OutlinedTextField(
                     value = description,
@@ -438,7 +403,9 @@ private fun SubmitComplaintDialog(
                     minLines = 3,
                     maxLines = 5,
                     enabled = !isSubmitting,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .kbErrorShake(descriptionError)
                 )
 
                 Row(
@@ -674,10 +641,11 @@ private fun SubmitComplaintDialog(
                                     modifier = Modifier.size(16.dp),
                                     strokeWidth = 2.dp
                                 )
-                                Text(
+                                KbShimmerText(
                                     text = "Analyzing complaint photo with AI Vision...",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    baseColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    highlightColor = MaterialTheme.colorScheme.primary
                                 )
                             }
                         } else if (visionAnalysis != null) {
@@ -690,18 +658,38 @@ private fun SubmitComplaintDialog(
                                     modifier = Modifier.padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        text = when {
-                                            visionAnalysis.isGeminiFallback ->
-                                                "Gemini AI Vision (${visionAnalysis.inferenceMs.toInt()} ms) • YOLO fallback"
-                                            visionAnalysis.isOnDeviceOcrFallback ->
-                                                "On-Device OCR Scan (${visionAnalysis.inferenceMs.toInt()} ms)"
-                                            else ->
-                                                "YOLO11 Vision (${visionAnalysis.inferenceMs.toInt()} ms)"
-                                        },
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                visionAnalysis.isGeminiFallback ->
+                                                    "Gemini AI Vision (${visionAnalysis.inferenceMs.toInt()} ms) • YOLO fallback"
+                                                visionAnalysis.isOnDeviceOcrFallback ->
+                                                    "On-Device OCR Scan (${visionAnalysis.inferenceMs.toInt()} ms)"
+                                                else ->
+                                                    "YOLO11 Vision (${visionAnalysis.inferenceMs.toInt()} ms)"
+                                            },
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (visionAnalysis.cacheHit) {
+                                            Surface(
+                                                color = MaterialTheme.colorScheme.primary,
+                                                shape = RoundedCornerShape(50)
+                                            ) {
+                                                Text(
+                                                    text = "Cached • Instant",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = visionAnalysis.summary,
                                         style = MaterialTheme.typography.bodySmall,

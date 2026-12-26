@@ -104,26 +104,31 @@ internal fun PaymentStatusBadge(status: String?) {
         )
     }
 
-    Surface(
-        color = bgColor,
-        shape = MaterialTheme.shapes.small
+    KbStateSwap(
+        targetState = status ?: Payment.STATUS_PENDING,
+        label = "paymentStatusBadgeSwap"
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        Surface(
+            color = bgColor,
+            shape = MaterialTheme.shapes.small
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = textColor,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = textColor
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = textColor,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = textColor
+                )
+            }
         }
     }
 }
@@ -510,7 +515,10 @@ internal fun PaymentSummaryCard(
     if (onClick != null) {
         Card(
             onClick = onClick,
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .kbCardHover(hoverElevation = 7.dp, restElevation = 2.dp)
+                .kbDragLift(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             border = borderStroke
@@ -519,7 +527,10 @@ internal fun PaymentSummaryCard(
         }
     } else {
         Card(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier
+                .fillMaxWidth()
+                .kbCardHover(hoverElevation = 7.dp, restElevation = 2.dp)
+                .kbDragLift(),
             colors = CardDefaults.cardColors(containerColor = containerColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             border = borderStroke

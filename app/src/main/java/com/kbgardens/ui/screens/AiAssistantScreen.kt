@@ -578,8 +578,8 @@ private fun ProactiveGuidanceSection(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Icon(
-                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                KbIconSwap(
+                    icon = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                     contentDescription = if (expanded) "Collapse guidance" else "Expand guidance",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
@@ -751,8 +751,8 @@ private fun ChatMessageBubble(
                                 },
                                 modifier = Modifier.size(26.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                KbIconSwap(
+                                    icon = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
                                     contentDescription = if (copied) "Copied" else "Copy reply",
                                     tint = if (copied) MaterialTheme.colorScheme.primary else textColor.copy(alpha = 0.6f),
                                     modifier = Modifier.size(14.dp)
@@ -880,10 +880,11 @@ private fun AiTypingIndicatorBubble(label: String) {
                     )
                 }
             }
-            Text(
+            KbShimmerText(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                baseColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                highlightColor = MaterialTheme.colorScheme.primary
             )
         }
     }

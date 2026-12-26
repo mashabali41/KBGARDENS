@@ -221,21 +221,7 @@ fun AdminResidentsScreen(
             }
         },
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = if (lastSnackbarWasError) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    contentColor = if (lastSnackbarWasError) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    }
-                )
-            }
+            KbToastSnackbarHost(hostState = snackbarHostState, isError = lastSnackbarWasError)
         }
     ) { innerPadding ->
         Column(
@@ -253,12 +239,44 @@ fun AdminResidentsScreen(
 
             val activeCount = uiState.allResidents.count { it.user.isActive }
             val inactiveCount = uiState.allResidents.size - activeCount
-            Text(
-                text = "${uiState.filteredResidents.size} shown • $activeCount active • $inactiveCount inactive",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    KbNumberPopInt(
+                        count = uiState.filteredResidents.size,
+                        suffix = " shown",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "• $activeCount active • $inactiveCount inactive",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                val avatarEntries = remember(uiState.filteredResidents) {
+                    uiState.filteredResidents
+                        .mapNotNull { it.user.name?.takeIf { n -> n.isNotBlank() } }
+                        .map { KbAvatarEntry(label = it) }
+                }
+                if (avatarEntries.isNotEmpty()) {
+                    KbAvatarGroup(
+                        entries = avatarEntries,
+                        totalCount = uiState.filteredResidents.size,
+                        maxVisible = 4,
+                        avatarSize = 28.dp,
+                        overlap = 8.dp
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -348,7 +366,10 @@ private fun ResidentCard(
         .ifEmpty { "R" }
 
     Card(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .kbCardHover(hoverElevation = 7.dp, restElevation = 2.dp)
+            .kbDragLift(),
         colors = CardDefaults.cardColors(
             containerColor = if (isActive) {
                 MaterialTheme.colorScheme.surface
@@ -626,100 +647,49 @@ private fun ResidentFormDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                ExposedDropdownMenuBox(
-                    expanded = streetMenuExpanded,
-                    onExpandedChange = {
-                        if (!isSaving) streetMenuExpanded = !streetMenuExpanded
+                KbMorphingDropdown(
+                    label = "Street",
+                    selectedLabel = formState.selectedStreet,
+                    items = streets,
+                    itemLabel = { it },
+                    selectedItem = formState.selectedStreet,
+                    onItemSelected = onStreetSelected,
+                    enabled = !isSaving
+                )
+
+                val plotLabel = when {
+                    selectedPlot != null -> {
+                        val occupied = !AdminResidentsViewModel.isPlotSelectable(
+                            selectedPlot,
+                            formState.editingUid
+                        )
+                        val tag = if (occupied) "Occupied" else "Available"
+                        "Plot ${selectedPlot.plotNumber} (${selectedPlot.dimensions}) • $tag"
                     }
-                ) {
-                    OutlinedTextField(
-                        value = formState.selectedStreet,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Street") },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = streetMenuExpanded)
-                        },
-                        enabled = !isSaving,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    )
-                    ExposedDropdownMenu(
-                        expanded = streetMenuExpanded,
-                        onDismissRequest = { streetMenuExpanded = false }
-                    ) {
-                        streets.forEach { street ->
-                            DropdownMenuItem(
-                                text = { Text(street) },
-                                onClick = {
-                                    onStreetSelected(street)
-                                    streetMenuExpanded = false
-                                }
-                            )
-                        }
-                    }
+                    plotsOnStreet.isEmpty() -> "No plots seeded for ${formState.selectedStreet}"
+                    else -> "Select plot number"
                 }
 
-                ExposedDropdownMenuBox(
-                    expanded = plotMenuExpanded,
-                    onExpandedChange = {
-                        if (!isSaving) plotMenuExpanded = !plotMenuExpanded
-                    }
-                ) {
-                    val plotLabel = when {
-                        selectedPlot != null -> {
-                            val occupied = !AdminResidentsViewModel.isPlotSelectable(
-                                selectedPlot,
-                                formState.editingUid
-                            )
-                            val tag = if (occupied) "Occupied" else "Available"
-                            "Plot ${selectedPlot.plotNumber} (${selectedPlot.dimensions}) • $tag"
+                KbMorphingDropdown(
+                    label = "Plot Number",
+                    selectedLabel = plotLabel,
+                    items = plotsOnStreet,
+                    itemLabel = { plot ->
+                        val selectable = AdminResidentsViewModel.isPlotSelectable(plot, formState.editingUid)
+                        if (selectable) {
+                            "Plot ${plot.plotNumber} (${plot.dimensions}) • Available"
+                        } else {
+                            "Plot ${plot.plotNumber} (${plot.dimensions}) • Occupied"
                         }
-                        plotsOnStreet.isEmpty() -> "No plots seeded for ${formState.selectedStreet}"
-                        else -> "Select plot number"
-                    }
-
-                    OutlinedTextField(
-                        value = plotLabel,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Plot Number") },
-                        isError = formState.plotError != null,
-                        supportingText = formState.plotError?.let { { Text(it) } },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = plotMenuExpanded)
-                        },
-                        enabled = !isSaving,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    )
-                    ExposedDropdownMenu(
-                        expanded = plotMenuExpanded,
-                        onDismissRequest = { plotMenuExpanded = false }
-                    ) {
-                        plotsOnStreet.forEach { plot ->
-                            val selectable = AdminResidentsViewModel.isPlotSelectable(
-                                plot,
-                                formState.editingUid
-                            )
-                            val label = if (selectable) {
-                                "Plot ${plot.plotNumber} (${plot.dimensions}) • Available"
-                            } else {
-                                "Plot ${plot.plotNumber} (${plot.dimensions}) • Occupied"
-                            }
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                enabled = selectable,
-                                onClick = {
-                                    plot.id?.let(onPlotSelected)
-                                    plotMenuExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
+                    },
+                    selectedItem = selectedPlot,
+                    onItemSelected = { plot -> plot.id?.let(onPlotSelected) },
+                    enabled = !isSaving,
+                    isError = formState.plotError != null,
+                    supportingText = formState.plotError,
+                    itemEnabled = { AdminResidentsViewModel.isPlotSelectable(it, formState.editingUid) },
+                    modifier = Modifier.kbErrorShake(formState.plotError)
+                )
 
                 if (!formState.isEditing) {
                     OutlinedTextField(
@@ -729,8 +699,8 @@ private fun ResidentFormDialog(
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null) },
                         trailingIcon = {
                             IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                Icon(
-                                    imageVector = if (passwordVisible) {
+                                KbIconSwap(
+                                    icon = if (passwordVisible) {
                                         Icons.Default.VisibilityOff
                                     } else {
                                         Icons.Default.Visibility
@@ -739,7 +709,8 @@ private fun ResidentFormDialog(
                                         "Hide password"
                                     } else {
                                         "Show password"
-                                    }
+                                    },
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         },

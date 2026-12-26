@@ -104,6 +104,8 @@ internal fun AnnouncementCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .kbCardHover(hoverElevation = 7.dp, restElevation = 2.dp)
+            .kbDragLift()
             .animateContentSize(),
         colors = CardDefaults.cardColors(containerColor = cardColor),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
@@ -277,7 +279,9 @@ fun AdminAnnouncementsScreen(
                         supportingText = uiState.titleError?.let { { Text(it) } },
                         singleLine = true,
                         enabled = !uiState.isSubmitting,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kbErrorShake(uiState.titleError)
                     )
 
                     OutlinedTextField(
@@ -289,7 +293,9 @@ fun AdminAnnouncementsScreen(
                         minLines = 3,
                         maxLines = 6,
                         enabled = !uiState.isSubmitting,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .kbErrorShake(uiState.bodyError)
                     )
 
                     Text(
@@ -399,21 +405,7 @@ fun AdminAnnouncementsScreen(
             }
         },
         snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    contentColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    }
-                )
-            }
+            KbToastSnackbarHost(hostState = snackbarHostState, isError = lastSnackbarError)
         }
     ) { innerPadding ->
         KbSkeletonHandoff(

@@ -102,6 +102,7 @@ fun AdminBillsScreen(
     val uiState by billsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var lastSnackbarError by remember { mutableStateOf(false) }
+    var gooeyFabExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         billsViewModel.snackbarEvents.collect { event ->
@@ -229,30 +230,28 @@ fun AdminBillsScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = billsViewModel::openCreateSingleBillDialog,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "Create Bill")
-            }
-        },
-        snackbarHost = {
-            SnackbarHost(hostState = snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    contentColor = if (lastSnackbarError) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    }
+            val billFabActions = remember {
+                listOf(
+                    KbGooeyFabAction(
+                        label = "Create Single Bill",
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                        onClick = billsViewModel::openCreateSingleBillDialog
+                    ),
+                    KbGooeyFabAction(
+                        label = "Bulk Create Bills",
+                        icon = Icons.Default.DynamicFeed,
+                        onClick = billsViewModel::openBulkCreateDialog
+                    )
                 )
             }
+            KbGooeyPlusFab(
+                actions = billFabActions,
+                expanded = gooeyFabExpanded,
+                onExpandedChange = { gooeyFabExpanded = it }
+            )
+        },
+        snackbarHost = {
+            KbToastSnackbarHost(hostState = snackbarHostState, isError = lastSnackbarError)
         }
     ) { innerPadding ->
         Column(
@@ -477,45 +476,18 @@ private fun BillFilterBar(
                         }
                 }
 
-                ExposedDropdownMenuBox(
-                    expanded = streetMenuExpanded,
-                    onExpandedChange = { streetMenuExpanded = !streetMenuExpanded },
+                val allStreetOption = AdminBillsUiState.FILTER_ALL
+                KbMorphingDropdown(
+                    label = "Street Filter",
+                    selectedLabel = if (streetFilter == allStreetOption) "All Streets (St#1–St#11)" else streetFilter,
+                    items = listOf(allStreetOption) + streets,
+                    itemLabel = { if (it == allStreetOption) "All Streets (St#1–St#11)" else it },
+                    selectedItem = streetFilter,
+                    onItemSelected = onStreetSelected,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                ) {
-                    OutlinedTextField(
-                        value = if (streetFilter == AdminBillsUiState.FILTER_ALL) "All Streets (St#1–St#11)" else streetFilter,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Street Filter") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = streetMenuExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    )
-                    ExposedDropdownMenu(
-                        expanded = streetMenuExpanded,
-                        onDismissRequest = { streetMenuExpanded = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("All Streets (St#1–St#11)") },
-                            onClick = {
-                                onStreetSelected(AdminBillsUiState.FILTER_ALL)
-                                streetMenuExpanded = false
-                            }
-                        )
-                        streets.forEach { street ->
-                            DropdownMenuItem(
-                                text = { Text(street) },
-                                onClick = {
-                                    onStreetSelected(street)
-                                    streetMenuExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
+                )
 
                 if (activeExtraCount > 0) {
                     TextButton(
@@ -594,137 +566,56 @@ private fun SingleBillFormDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ExposedDropdownMenuBox(
-                    expanded = typeExpanded,
-                    onExpandedChange = { if (!isSaving) typeExpanded = !typeExpanded }
-                ) {
-                    OutlinedTextField(
-                        value = BillFormatters.utilityDisplayName(form.utilityType),
-                        onValueChange = {},
-                        readOnly = true,
-                        enabled = !isSaving,
-                        label = { Text("Bill Type") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    )
-                    ExposedDropdownMenu(
-                        expanded = typeExpanded,
-                        onDismissRequest = { typeExpanded = false }
-                    ) {
-                        BillFormatters.UTILITY_TYPES.forEach { type ->
-                            DropdownMenuItem(
-                                text = { Text(BillFormatters.utilityDisplayName(type)) },
-                                onClick = {
-                                    onUtilityTypeSelected(type)
-                                    typeExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
+                KbMorphingDropdown(
+                    label = "Bill Type",
+                    selectedLabel = BillFormatters.utilityDisplayName(form.utilityType),
+                    items = BillFormatters.UTILITY_TYPES,
+                    itemLabel = { BillFormatters.utilityDisplayName(it) },
+                    selectedItem = form.utilityType,
+                    onItemSelected = onUtilityTypeSelected,
+                    enabled = !isSaving
+                )
 
                 if (!form.isEditing) {
-                    ExposedDropdownMenuBox(
-                        expanded = streetExpanded,
-                        onExpandedChange = { if (!isSaving) streetExpanded = !streetExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = form.selectedStreet,
-                            onValueChange = {},
-                            readOnly = true,
-                            enabled = !isSaving,
-                            label = { Text("Street") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = streetExpanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        )
-                        ExposedDropdownMenu(
-                            expanded = streetExpanded,
-                            onDismissRequest = { streetExpanded = false }
-                        ) {
-                            streets.forEach { street ->
-                                DropdownMenuItem(
-                                    text = { Text(street) },
-                                    onClick = {
-                                        onStreetSelected(street)
-                                        streetExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    KbMorphingDropdown(
+                        label = "Street",
+                        selectedLabel = form.selectedStreet,
+                        items = streets,
+                        itemLabel = { it },
+                        selectedItem = form.selectedStreet,
+                        onItemSelected = onStreetSelected,
+                        enabled = !isSaving
+                    )
 
-                    ExposedDropdownMenuBox(
-                        expanded = plotExpanded,
-                        onExpandedChange = { if (!isSaving) plotExpanded = !plotExpanded }
-                    ) {
-                        val plotLabel = selectedPlot?.let {
-                            val residentHint = it.residentName?.takeIf { n -> n.isNotBlank() }?.let { n -> " • $n" } ?: ""
-                            "Plot ${it.plotNumber} (${it.dimensions})$residentHint"
-                        } ?: "Select plot"
-                        OutlinedTextField(
-                            value = plotLabel,
-                            onValueChange = {},
-                            readOnly = true,
-                            enabled = !isSaving,
-                            isError = form.plotError != null,
-                            supportingText = form.plotError?.let { { Text(it) } },
-                            label = { Text("Plot") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = plotExpanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        )
-                        ExposedDropdownMenu(
-                            expanded = plotExpanded,
-                            onDismissRequest = { plotExpanded = false }
-                        ) {
-                            plotsOnStreet.forEach { plot ->
-                                val residentHint = plot.residentName?.takeIf { n -> n.isNotBlank() }?.let { n -> " • $n" } ?: ""
-                                DropdownMenuItem(
-                                    text = { Text("Plot ${plot.plotNumber} (${plot.dimensions})$residentHint") },
-                                    onClick = {
-                                        plot.id?.let(onPlotSelected)
-                                        plotExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    val plotLabel = selectedPlot?.let {
+                        val residentHint = it.residentName?.takeIf { n -> n.isNotBlank() }?.let { n -> " • $n" } ?: ""
+                        "Plot ${it.plotNumber} (${it.dimensions})$residentHint"
+                    } ?: "Select plot"
+                    KbMorphingDropdown(
+                        label = "Plot",
+                        selectedLabel = plotLabel,
+                        items = plotsOnStreet,
+                        itemLabel = { plot ->
+                            val residentHint = plot.residentName?.takeIf { n -> n.isNotBlank() }?.let { n -> " • $n" } ?: ""
+                            "Plot ${plot.plotNumber} (${plot.dimensions})$residentHint"
+                        },
+                        selectedItem = selectedPlot,
+                        onItemSelected = { plot -> plot.id?.let(onPlotSelected) },
+                        enabled = !isSaving,
+                        isError = form.plotError != null,
+                        supportingText = form.plotError,
+                        modifier = Modifier.kbErrorShake(form.plotError)
+                    )
                 } else {
-                    ExposedDropdownMenuBox(
-                        expanded = statusExpanded,
-                        onExpandedChange = { if (!isSaving) statusExpanded = !statusExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = form.status,
-                            onValueChange = {},
-                            readOnly = true,
-                            enabled = !isSaving,
-                            label = { Text("Status") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = statusExpanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        )
-                        ExposedDropdownMenu(
-                            expanded = statusExpanded,
-                            onDismissRequest = { statusExpanded = false }
-                        ) {
-                            BillFormatters.BILL_STATUSES.forEach { status ->
-                                DropdownMenuItem(
-                                    text = { Text(status) },
-                                    onClick = {
-                                        onStatusSelected(status)
-                                        statusExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    KbMorphingDropdown(
+                        label = "Status",
+                        selectedLabel = form.status,
+                        items = BillFormatters.BILL_STATUSES,
+                        itemLabel = { it },
+                        selectedItem = form.status,
+                        onItemSelected = onStatusSelected,
+                        enabled = !isSaving
+                    )
                 }
 
                 OutlinedTextField(
@@ -736,7 +627,9 @@ private fun SingleBillFormDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .kbErrorShake(form.amountError)
                 )
 
                 form.anomalyWarning?.let { alert ->
@@ -869,36 +762,15 @@ private fun BulkBillFormDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ExposedDropdownMenuBox(
-                    expanded = typeExpanded,
-                    onExpandedChange = { if (!isSaving) typeExpanded = !typeExpanded }
-                ) {
-                    OutlinedTextField(
-                        value = BillFormatters.utilityDisplayName(form.utilityType),
-                        onValueChange = {},
-                        readOnly = true,
-                        enabled = !isSaving,
-                        label = { Text("Bill Type") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = typeExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                    )
-                    ExposedDropdownMenu(
-                        expanded = typeExpanded,
-                        onDismissRequest = { typeExpanded = false }
-                    ) {
-                        BillFormatters.UTILITY_TYPES.forEach { type ->
-                            DropdownMenuItem(
-                                text = { Text(BillFormatters.utilityDisplayName(type)) },
-                                onClick = {
-                                    onUtilityTypeSelected(type)
-                                    typeExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
+                KbMorphingDropdown(
+                    label = "Bill Type",
+                    selectedLabel = BillFormatters.utilityDisplayName(form.utilityType),
+                    items = BillFormatters.UTILITY_TYPES,
+                    itemLabel = { BillFormatters.utilityDisplayName(it) },
+                    selectedItem = form.utilityType,
+                    onItemSelected = onUtilityTypeSelected,
+                    enabled = !isSaving
+                )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
@@ -914,53 +786,24 @@ private fun BulkBillFormDialog(
                 }
 
                 if (form.scope == BulkBillScope.CHOSEN_STREET) {
-                    ExposedDropdownMenuBox(
-                        expanded = streetExpanded,
-                        onExpandedChange = { if (!isSaving) streetExpanded = !streetExpanded }
-                    ) {
-                        OutlinedTextField(
-                            value = form.selectedStreet,
-                            onValueChange = {},
-                            readOnly = true,
-                            enabled = !isSaving,
-                            label = { Text("Target Street") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = streetExpanded) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                        )
-                        ExposedDropdownMenu(
-                            expanded = streetExpanded,
-                            onDismissRequest = { streetExpanded = false }
-                        ) {
-                            streets.forEach { street ->
-                                DropdownMenuItem(
-                                    text = { Text(street) },
-                                    onClick = {
-                                        onStreetSelected(street)
-                                        streetExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Occupied plots only",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    KbSquashSwitch(
-                        checked = form.occupiedPlotsOnly,
-                        onCheckedChange = { if (!isSaving) onOccupiedOnlyChanged(it) },
+                    KbMorphingDropdown(
+                        label = "Target Street",
+                        selectedLabel = form.selectedStreet,
+                        items = streets,
+                        itemLabel = { it },
+                        selectedItem = form.selectedStreet,
+                        onItemSelected = onStreetSelected,
                         enabled = !isSaving
                     )
                 }
+
+                KbAnimatedCheckbox(
+                    checked = form.occupiedPlotsOnly,
+                    onCheckedChange = { if (!isSaving) onOccupiedOnlyChanged(it) },
+                    enabled = !isSaving,
+                    label = "Occupied plots only",
+                    modifier = Modifier.fillMaxWidth()
+                )
 
                 Text(
                     text = form.targetError ?: "Target: ${targetPlots.size} plots",
@@ -981,7 +824,9 @@ private fun BulkBillFormDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     enabled = !isSaving,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .kbErrorShake(form.amountError)
                 )
 
                 OutlinedTextField(
