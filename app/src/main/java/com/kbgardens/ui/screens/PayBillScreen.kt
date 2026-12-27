@@ -91,6 +91,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.airbnb.lottie.compose.LottieAnimation
@@ -169,6 +172,19 @@ fun PayBillScreen(
     LaunchedEffect(Unit) {
         residentPaymentsViewModel.gatewayCheckoutEvents.collect { event ->
             launchCheckoutInCustomTab(context, event.checkoutUrl)
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                residentPaymentsViewModel.onResumedFromGatewayCheckout()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -331,6 +347,7 @@ fun PayBillScreen(
                             },
                             onCheckStatus = residentPaymentsViewModel::verifyActiveGatewayStatus,
                             onReopenCheckout = { url ->
+                                residentPaymentsViewModel.markCheckoutTabOpened()
                                 launchCheckoutInCustomTab(context, url)
                             },
                             onResetSession = residentPaymentsViewModel::clearActiveGatewaySession
@@ -698,7 +715,7 @@ private fun OnlineGatewayTabContent(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "After completing Stripe Checkout, return to this screen—your receipt updates automatically via webhook, or tap Check Payment Status below. Manual bank/Raast/wallet uploads are available in the Manual Receipt tab.",
+                            text = "After completing Stripe Checkout, return to this screen—your payment status checks automatically and updates your receipt to PAID, or tap Check Payment Status below. Manual bank/Raast/wallet uploads are available in the Manual Receipt tab.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
@@ -776,7 +793,11 @@ private fun OnlineGatewayTabContent(
                                 tint = MaterialTheme.colorScheme.onTertiaryContainer
                             )
                             KbShimmerText(
-                                text = "Listening for Gateway Confirmation...",
+                                text = if (isCheckingStatus) {
+                                    "Verifying Payment Automatically..."
+                                } else {
+                                    "Listening for Gateway Confirmation..."
+                                },
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 baseColor = MaterialTheme.colorScheme.onTertiaryContainer,
                                 highlightColor = MaterialTheme.colorScheme.primary
@@ -793,7 +814,7 @@ private fun OnlineGatewayTabContent(
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                         Text(
-                            text = "Complete payment in the checkout tab. This screen updates live once the webhook verifies your payment, or tap Check Status after returning.",
+                            text = "Complete payment in the checkout tab. As soon as you return to the app, status is checked automatically and your bill marks PAID.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )

@@ -452,17 +452,84 @@ async function applyGatewaySettlement(db, paymentRef, providerName, verification
   return settledResult;
 }
 
-function renderPaymentReturnHtml(query = {}) {
+async function handlePaymentReturn({ db, gateway, query = {}, cache = null }) {
+  const paymentId = String(query.order_id || query.paymentId || "").trim();
+  const sessionId = String(query.session_id || query.beacon || query.tracker || "").trim();
   const statusParam = String(query.status || "").trim().toLowerCase();
-  const isCancelled = statusParam === "cancelled" || statusParam === "cancel" || statusParam === "failed";
-  const orderId = escapeHtml(String(query.order_id || query.paymentId || ""));
+  let reconciledStatus = "";
+  let receiptNumber = "";
+
+  if (db && gateway && (paymentId || sessionId) && statusParam !== "cancelled") {
+    try {
+      const paymentRef = await resolvePaymentDocRef(db, paymentId, sessionId);
+      if (paymentRef) {
+        const paymentSnap = await paymentRef.get();
+        if (paymentSnap.exists) {
+          const payment = paymentSnap.data() || {};
+          if (payment.status === "PAID" || payment.status === "APPROVED") {
+            reconciledStatus = payment.status;
+            receiptNumber = String(payment.receiptNumber || "");
+          } else if (payment.status === "PENDING" && payment.gatewaySessionId) {
+            const statusCheck = await gateway.fetchPaymentStatus({
+              gatewaySessionId: payment.gatewaySessionId,
+            });
+            if (statusCheck && statusCheck.supported && statusCheck.outcome !== "PENDING") {
+              const settlement = await applyGatewaySettlement(
+                db,
+                paymentRef,
+                gateway.providerName,
+                statusCheck,
+                "GATEWAY_RETURN_SYNC",
+                cache
+              );
+              if (settlement.statusCode === 200 && settlement.body) {
+                reconciledStatus = String(settlement.body.status || "");
+                receiptNumber = String(settlement.body.receiptNumber || "");
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      // Fall back to standard return page while mobile app/webhook completes verification.
+    }
+  }
+
+  return renderPaymentReturnHtml(query, { reconciledStatus, receiptNumber });
+}
+
+function renderPaymentReturnHtml(query = {}, options = {}) {
+  const statusParam = String(query.status || "").trim().toLowerCase();
+  const reconciledStatus = String(options.reconciledStatus || "").trim().toUpperCase();
+  const receiptNumber = escapeHtml(String(options.receiptNumber || ""));
+  const isConfirmed = reconciledStatus === "PAID" || reconciledStatus === "APPROVED";
+  const isCancelled =
+    !isConfirmed &&
+    (statusParam === "cancelled" ||
+      statusParam === "cancel" ||
+      statusParam === "failed" ||
+      reconciledStatus === "CANCELLED" ||
+      reconciledStatus === "FAILED");
+  const rawPaymentId = String(query.order_id || query.paymentId || "").trim();
+  const orderId = escapeHtml(rawPaymentId);
   const tracker = escapeHtml(String(query.session_id || query.beacon || query.tracker || ""));
 
-  const heading = isCancelled ? "Payment Cancelled" : "Payment Submitted";
-  const message = isCancelled
-    ? "Your online checkout was cancelled. Return to the KB Gardens app to retry or upload a manual receipt."
-    : "Please close this browser tab and return to the KB Gardens app. Your bill updates automatically once confirmed.";
+  const heading = isConfirmed
+    ? "Payment Submitted (Confirmed)"
+    : isCancelled
+      ? "Payment Cancelled"
+      : "Payment Submitted";
+  const message = isConfirmed
+    ? "Your payment has been verified and your bill is now PAID. Returning you to the KB Gardens app..."
+    : isCancelled
+      ? "Your online checkout was cancelled. Return to the KB Gardens app to retry or upload a manual receipt."
+      : "Returning you to the KB Gardens app to verify your payment automatically...";
   const accentColor = isCancelled ? "#B3261E" : "#1B5E20";
+  const appReturnParams = new URLSearchParams();
+  if (rawPaymentId) appReturnParams.set("paymentId", rawPaymentId);
+  appReturnParams.set("status", isConfirmed ? "paid" : isCancelled ? "cancelled" : "success");
+  const appDeepLink = `kbgardens://payment-return?${appReturnParams.toString()}`;
+  const escapedAppDeepLink = escapeHtml(appDeepLink);
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -476,7 +543,8 @@ function renderPaymentReturnHtml(query = {}) {
     .badge { display: inline-block; padding: 6px 14px; border-radius: 999px; background: ${accentColor}; color: #fff; font-weight: 600; font-size: 13px; margin-bottom: 14px; }
     h1 { font-size: 22px; margin: 0 0 10px; color: ${accentColor}; }
     p { font-size: 15px; line-height: 1.5; color: #444746; margin: 0 0 16px; }
-    .meta { font-size: 12px; color: #747775; word-break: break-all; }
+    .btn { display: inline-block; margin-top: 4px; margin-bottom: 14px; padding: 12px 20px; border-radius: 10px; background: ${accentColor}; color: #ffffff; text-decoration: none; font-weight: 600; font-size: 15px; }
+    .meta { font-size: 12px; color: #747775; word-break: break-all; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -484,9 +552,12 @@ function renderPaymentReturnHtml(query = {}) {
     <div class="badge">KB Gardens</div>
     <h1>${heading}</h1>
     <p>${message}</p>
+    <a class="btn" href="${escapedAppDeepLink}">Return to KB Gardens App</a>
+    ${receiptNumber ? `<div class="meta">Receipt: ${receiptNumber}</div>` : ""}
     ${orderId ? `<div class="meta">Payment ID: ${orderId}</div>` : ""}
     ${tracker ? `<div class="meta">Tracker: ${tracker}</div>` : ""}
   </div>
+  ${rawPaymentId ? `<script>setTimeout(function () { try { window.location.replace(${JSON.stringify(appDeepLink)}); } catch (e) {} }, 450);</script>` : ""}
 </body>
 </html>`;
 }
@@ -526,6 +597,7 @@ module.exports = {
   processGatewayWebhook,
   verifyPaymentStatusForCaller,
   applyGatewaySettlement,
+  handlePaymentReturn,
   renderPaymentReturnHtml,
   buildCancelReturnUrl,
   buildReceiptNumber,

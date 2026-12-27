@@ -91,8 +91,10 @@ class ResidentPaymentsViewModel @JvmOverloads constructor(
     private var settingsJob: Job? = null
     private var paymentsJob: Job? = null
     private var activeGatewayListenerJob: Job? = null
+    private var autoVerifyJob: Job? = null
     private var receiptOcrJob: Job? = null
     private var observedPlotId: String? = null
+    private var hasLaunchedCheckoutInBrowser: Boolean = false
 
     fun observeForResident(user: User?) {
         val plotId = user?.plotId?.trim()?.takeIf { it.isNotEmpty() }
@@ -244,6 +246,7 @@ class ResidentPaymentsViewModel @JvmOverloads constructor(
                     )
                 }
                 observeActiveGatewayPayment(session.paymentId)
+                hasLaunchedCheckoutInBrowser = true
                 if (session.cachedSession) {
                     _snackbarEvents.trySend(
                         PaymentSnackbarEvent("Resumed active checkout session instantly.")
@@ -285,6 +288,11 @@ class ResidentPaymentsViewModel @JvmOverloads constructor(
                 result.fold(
                     onSuccess = { payment ->
                         _uiState.update { it.copy(activeGatewayPayment = payment) }
+                        val currentStatus = payment?.status
+                        if (currentStatus != null && currentStatus != Payment.STATUS_PENDING) {
+                            hasLaunchedCheckoutInBrowser = false
+                            autoVerifyJob?.cancel()
+                        }
                     },
                     onFailure = { error ->
                         _snackbarEvents.trySend(
@@ -300,7 +308,9 @@ class ResidentPaymentsViewModel @JvmOverloads constructor(
     }
 
     fun clearActiveGatewaySession() {
+        autoVerifyJob?.cancel()
         activeGatewayListenerJob?.cancel()
+        hasLaunchedCheckoutInBrowser = false
         _uiState.update {
             it.copy(
                 activeGatewayPaymentId = null,
@@ -310,34 +320,81 @@ class ResidentPaymentsViewModel @JvmOverloads constructor(
         }
     }
 
+    fun markCheckoutTabOpened() {
+        if (_uiState.value.activeGatewayPaymentId != null) {
+            hasLaunchedCheckoutInBrowser = true
+        }
+    }
+
+    /**
+     * Automatically reconciles the active gateway payment when the resident returns
+     * from Stripe Checkout back to the app (`ON_RESUME`), retrying briefly if needed.
+     */
+    fun onResumedFromGatewayCheckout() {
+        val state = _uiState.value
+        val paymentId = state.activeGatewayPaymentId ?: return
+        if (!hasLaunchedCheckoutInBrowser) return
+        val status = state.activeGatewayPayment?.status
+        if (status != null && status != Payment.STATUS_PENDING) return
+        if (state.isCheckingGatewayStatus || autoVerifyJob?.isActive == true) return
+
+        hasLaunchedCheckoutInBrowser = false
+        autoVerifyJob = viewModelScope.launch {
+            val maxAttempts = 3
+            for (attempt in 1..maxAttempts) {
+                val latestState = _uiState.value
+                if (latestState.activeGatewayPaymentId != paymentId) return@launch
+                val latestStatus = latestState.activeGatewayPayment?.status
+                if (latestStatus != null && latestStatus != Payment.STATUS_PENDING) return@launch
+
+                val resultStatus = runGatewayStatusCheck(paymentId = paymentId, quiet = true)
+                if (resultStatus != null && resultStatus != Payment.STATUS_PENDING) {
+                    return@launch
+                }
+                if (attempt < maxAttempts) {
+                    delay(1800L)
+                }
+            }
+        }
+    }
+
     /**
      * Reconciles the currently active gateway payment directly with the gateway API
-     * via the {@code verifyPaymentStatus} Cloud Function.
+     * via the {@code verifyPaymentStatus} Cloud Function or gateway server.
      */
     fun verifyActiveGatewayStatus() {
         val paymentId = _uiState.value.activeGatewayPaymentId ?: return
         if (_uiState.value.isCheckingGatewayStatus) return
+        autoVerifyJob?.cancel()
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isCheckingGatewayStatus = true) }
-            try {
-                val gatewayServerUrl = _uiState.value.paymentSettings.gatewayServerUrl
-                val result = paymentRepository.verifyGatewayPaymentStatus(paymentId, gatewayServerUrl).await()
-                _uiState.update { it.copy(isCheckingGatewayStatus = false) }
-                if (result.status == Payment.STATUS_PENDING) {
-                    val statusMessage = if (result.cached) {
-                        "Instant check: awaiting confirmation from payment gateway."
-                    } else {
-                        "Still awaiting confirmation from payment gateway."
-                    }
-                    _snackbarEvents.trySend(PaymentSnackbarEvent(statusMessage))
+            runGatewayStatusCheck(paymentId = paymentId, quiet = false)
+        }
+    }
+
+    private suspend fun runGatewayStatusCheck(paymentId: String, quiet: Boolean): String? {
+        _uiState.update { it.copy(isCheckingGatewayStatus = true) }
+        return try {
+            val gatewayServerUrl = _uiState.value.paymentSettings.gatewayServerUrl
+            val result = paymentRepository.verifyGatewayPaymentStatus(paymentId, gatewayServerUrl).await()
+            _uiState.update { it.copy(isCheckingGatewayStatus = false) }
+            if (result.status == Payment.STATUS_PENDING && !quiet) {
+                val statusMessage = if (result.cached) {
+                    "Instant check: awaiting confirmation from payment gateway."
+                } else {
+                    "Still awaiting confirmation from payment gateway."
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isCheckingGatewayStatus = false) }
+                _snackbarEvents.trySend(PaymentSnackbarEvent(statusMessage))
+            }
+            result.status
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _uiState.update { it.copy(isCheckingGatewayStatus = false) }
+            if (!quiet) {
                 _snackbarEvents.trySend(PaymentSnackbarEvent(mapError(e), isError = true))
             }
+            null
         }
     }
 

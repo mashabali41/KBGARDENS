@@ -8,7 +8,7 @@ const {
   createPaymentForResident,
   processGatewayWebhook,
   verifyPaymentStatusForCaller,
-  renderPaymentReturnHtml,
+  handlePaymentReturn,
   buildCancelReturnUrl,
 } = require("./paymentService");
 
@@ -98,7 +98,12 @@ function createServer({ db, auth, gateway, publicBaseUrl = "", cache = null } = 
 
       if (req.method === "GET" && pathname === "/paymentReturn") {
         const query = Object.fromEntries(requestUrl.searchParams.entries());
-        const html = renderPaymentReturnHtml(query);
+        const html = await handlePaymentReturn({
+          db: resolvedDb,
+          gateway: activeGateway,
+          query,
+          cache: activeCache,
+        });
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         res.end(html);
         return;

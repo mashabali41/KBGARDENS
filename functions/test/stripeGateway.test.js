@@ -5,7 +5,7 @@ const { Readable } = require("node:stream");
 
 const { StripeGateway } = require("../gateway/StripeGateway");
 const { createPaymentGateway } = require("../gateway");
-const { processGatewayWebhook, renderPaymentReturnHtml } = require("../paymentService");
+const { processGatewayWebhook, handlePaymentReturn, renderPaymentReturnHtml } = require("../paymentService");
 const { createServer } = require("../server");
 
 function buildStripeSignatureHeader(secret, timestampSec, payloadBufferOrString) {
@@ -327,5 +327,73 @@ test("Spark HTTP server /paymentReturn renders Stripe session_id reference and /
   });
   assert.ok(standaloneHtml.includes("pay_xyz"));
   assert.ok(standaloneHtml.includes("cs_test_direct"));
+  assert.ok(standaloneHtml.includes("kbgardens://payment-return"));
   assert.ok(Readable);
+});
+
+test("handlePaymentReturn automatically settles PENDING Stripe payment via server-side fetchPaymentStatus", async () => {
+  const paymentStore = {
+    pay_auto_1: {
+      billId: "bill_auto_1",
+      amountPkr: 3500,
+      status: "PENDING",
+      gatewaySessionId: "cs_test_auto_1",
+    },
+  };
+  const billStore = {
+    bill_auto_1: { status: "UNPAID", paidAt: 0 },
+  };
+
+  const makeRef = (col, id) => ({
+    id,
+    get: async () => {
+      const store = col === "payments" ? paymentStore : billStore;
+      return { exists: Boolean(store[id]), data: () => store[id] };
+    },
+    _col: col,
+  });
+
+  const fakeDb = {
+    collection: (col) => ({
+      doc: (id) => makeRef(col, id),
+    }),
+    runTransaction: async (fn) => {
+      const tx = {
+        get: async (ref) => ref.get(),
+        update: (ref, patch) => {
+          const store = ref._col === "payments" ? paymentStore : billStore;
+          store[ref.id] = { ...store[ref.id], ...patch };
+        },
+      };
+      return fn(tx);
+    },
+  };
+
+  const gateway = new StripeGateway({
+    secretKey: "sk_test_123",
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        id: "cs_test_auto_1",
+        payment_status: "paid",
+        status: "complete",
+        payment_intent: "pi_auto_confirmed",
+        amount_total: 350000,
+      }),
+    }),
+  });
+
+  const html = await handlePaymentReturn({
+    db: fakeDb,
+    gateway,
+    query: { status: "success", paymentId: "pay_auto_1", session_id: "cs_test_auto_1" },
+  });
+
+  assert.equal(paymentStore.pay_auto_1.status, "PAID");
+  assert.equal(billStore.bill_auto_1.status, "PAID");
+  assert.ok(paymentStore.pay_auto_1.receiptNumber);
+  assert.ok(html.includes("Payment Submitted (Confirmed)"));
+  assert.ok(html.includes(paymentStore.pay_auto_1.receiptNumber));
+  assert.ok(html.includes("kbgardens://payment-return"));
 });

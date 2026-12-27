@@ -9,7 +9,7 @@ const {
   createPaymentForResident,
   processGatewayWebhook,
   verifyPaymentStatusForCaller,
-  renderPaymentReturnHtml,
+  handlePaymentReturn,
   buildCancelReturnUrl,
 } = require("./paymentService");
 
@@ -556,9 +556,19 @@ exports.verifyPaymentStatus = onCall(
 /**
  * Mobile-friendly return landing page for Chrome Custom Tab checkout redirects.
  */
-exports.paymentReturn = onRequest((req, res) => {
-  res.status(200).set("Content-Type", "text/html; charset=utf-8").send(renderPaymentReturnHtml(req.query));
-});
+exports.paymentReturn = onRequest(
+  {
+    secrets: [PAYMENT_GATEWAY_API_KEY, PAYMENT_GATEWAY_SECRET_KEY],
+  },
+  async (req, res) => {
+    const html = await handlePaymentReturn({
+      db,
+      gateway: resolveConfiguredGateway(),
+      query: req.query,
+    });
+    res.status(200).set("Content-Type", "text/html; charset=utf-8").send(html);
+  }
+);
 
 function resolveConfiguredGateway() {
   return createPaymentGateway({
