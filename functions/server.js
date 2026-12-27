@@ -233,14 +233,37 @@ function setCorsHeaders(res) {
 
 function loadDotEnv(filePath) {
   if (!fs.existsSync(filePath)) return;
-  const content = fs.readFileSync(filePath, "utf8");
-  for (const rawLine of content.split(/\r?\n/)) {
-    const line = rawLine.trim();
+  const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
     if (!line || line.startsWith("#")) continue;
     const eqIndex = line.indexOf("=");
     if (eqIndex <= 0) continue;
     const key = line.slice(0, eqIndex).trim();
-    const val = line.slice(eqIndex + 1).trim().replace(/^["']|["']$/g, "");
+    let val = line.slice(eqIndex + 1).trim();
+
+    // Support pretty-printed multi-line JSON blocks (e.g. FIREBASE_SERVICE_ACCOUNT_JSON)
+    const quoteChar = val.startsWith("\"") || val.startsWith("'") ? val[0] : "";
+    const unquotedStart = quoteChar ? val.slice(1) : val;
+    if (unquotedStart.startsWith("{")) {
+      const stripClosingEnvQuote = (text) =>
+        quoteChar ? text.replace(new RegExp(`${quoteChar}\\s*$`), "") : text;
+      let rawAcc = unquotedStart;
+      let candidate = stripClosingEnvQuote(rawAcc);
+      let parsed = tryParseJson(Buffer.from(candidate));
+      while (!parsed && i + 1 < lines.length) {
+        const nextRaw = lines[i + 1];
+        if (/^\s*[A-Za-z_][A-Za-z0-9_]*\s*=/.test(nextRaw)) break;
+        i++;
+        rawAcc += "\n" + nextRaw;
+        candidate = stripClosingEnvQuote(rawAcc);
+        parsed = tryParseJson(Buffer.from(candidate));
+      }
+      val = parsed ? candidate : val.replace(/^["']|["']$/g, "");
+    } else {
+      val = val.replace(/^["']|["']$/g, "");
+    }
+
     if (!(key in process.env)) {
       process.env[key] = val;
     }
