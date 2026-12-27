@@ -33,12 +33,12 @@ enum class AppThemeMode(val key: String) {
 
 data class AppPreferencesState(
     val language: AppLanguage = AppLanguage.ENGLISH,
-    val themeMode: AppThemeMode = AppThemeMode.DARK
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM
 )
 
 /**
  * Persists user-selected language (English / Urdu with RTL) and theme mode
- * (System / Light / Dark — defaulting to Dark Spatial Glass) across app launches via SharedPreferences.
+ * (System / Light / Dark) across app launches via SharedPreferences.
  */
 class AppPreferencesViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -47,7 +47,7 @@ class AppPreferencesViewModel(application: Application) : AndroidViewModel(appli
     private val _state = MutableStateFlow(
         AppPreferencesState(
             language = AppLanguage.fromCode(prefs.getString(KEY_LANGUAGE, AppLanguage.ENGLISH.code)),
-            themeMode = AppThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, AppThemeMode.DARK.key))
+            themeMode = AppThemeMode.fromKey(prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.key))
         )
     )
     val state: StateFlow<AppPreferencesState> = _state.asStateFlow()

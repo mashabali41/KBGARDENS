@@ -512,11 +512,7 @@ fun AdminHomeScreen(
                     skipHiddenState = true
                 )
             )
-            val sheetContainer = if (isCurrentlyDark) {
-                Color(0xF20C1611)
-            } else {
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
-            }
+            val sheetContainer = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)
 
             BottomSheetScaffold(
                 scaffoldState = scaffoldState,
@@ -951,7 +947,7 @@ private fun AdminTopFloatingBar(
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.8.sp
                             ),
-                            color = KbGoldBright,
+                            color = if (isDark) KbGoldBright else KbDeepGreen,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

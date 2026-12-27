@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="kb_deep_green">#0F5132</color>
-    <color name="kb_deep_green_dark">#072E1B</color>
-    <color name="kb_obsidian">#070D0A</color>
     <color name="kb_leaf_green">#2E9E5B</color>
-    <color name="kb_emerald_glow">#3DD68C</color>
     <color name="kb_gold">#E0B341</color>
     <color name="kb_cream">#F6E7B4</color>
-    <color name="kb_surface_dark">#101B15</color>
-    <color name="kb_surface_border_dark">#2B4636</color>
-    <color name="kb_surface_light">#F1F5F2</color>
+    <color name="kb_surface_dark">#0F1511</color>
+    <color name="kb_surface_light">#FAF9F4</color>
 </resources>
