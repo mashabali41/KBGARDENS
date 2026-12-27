@@ -48,6 +48,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -89,7 +90,8 @@ import com.kbgardens.ui.settings.kbString
 @Composable
 internal fun NotificationBellTopAction(
     unreadCount: Int,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    iconTint: Color = LocalContentColor.current
 ) {
     IconButton(onClick = onClick) {
         BadgedBox(
@@ -103,7 +105,8 @@ internal fun NotificationBellTopAction(
         ) {
             Icon(
                 imageVector = Icons.Default.Notifications,
-                contentDescription = kbString(R.string.cd_notifications)
+                contentDescription = kbString(R.string.cd_notifications),
+                tint = iconTint
             )
         }
     }
@@ -211,12 +214,7 @@ fun NotificationsScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                colors = kbTopBarColors()
             )
         }
     ) { innerPadding ->

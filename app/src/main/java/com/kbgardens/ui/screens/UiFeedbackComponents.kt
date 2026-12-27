@@ -323,10 +323,23 @@ internal fun LanguageAndThemeTopActions(
     onToggleTheme: () -> Unit,
     onOpenSettingsDialog: () -> Unit,
     onSelectLanguage: ((AppLanguage) -> Unit)? = null,
-    onSelectThemeMode: ((AppThemeMode) -> Unit)? = null
+    onSelectThemeMode: ((AppThemeMode) -> Unit)? = null,
+    onLightSurface: Boolean = false
 ) {
     val appearanceCd = kbString(R.string.appearance_language_title)
     var menuExpanded by remember { mutableStateOf(false) }
+    val pillBg = if (onLightSurface) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f)
+    } else {
+        Color.White.copy(alpha = 0.16f)
+    }
+    val pillBorder = if (onLightSurface) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+    } else {
+        Color.White.copy(alpha = 0.28f)
+    }
+    val pillIconTint = if (onLightSurface) MaterialTheme.colorScheme.primary else KbCream
+    val pillTextTint = if (onLightSurface) MaterialTheme.colorScheme.onPrimaryContainer else Color.White
 
     Box {
         Surface(
@@ -338,8 +351,8 @@ internal fun LanguageAndThemeTopActions(
                 }
             },
             shape = RoundedCornerShape(50),
-            color = Color.White.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+            color = pillBg,
+            border = BorderStroke(1.dp, pillBorder),
             modifier = Modifier
                 .padding(end = 2.dp)
                 .defaultMinSize(minHeight = 36.dp)
@@ -356,13 +369,13 @@ internal fun LanguageAndThemeTopActions(
                 KbIconSwap(
                     icon = if (isCurrentlyDark) Icons.Default.DarkMode else Icons.Default.LightMode,
                     contentDescription = null,
-                    tint = KbCream,
+                    tint = pillIconTint,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = if (preferences.language == AppLanguage.URDU) "اردو" else "EN",
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    color = pillTextTint
                 )
             }
         }
@@ -763,10 +776,10 @@ internal fun KbQuickActionTile(
             .kbMagnetic(),
         shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
+            containerColor = kbGlassContainerColor(0.92f)
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, kbGlassBorderColor())
     ) {
         Column(
             modifier = Modifier

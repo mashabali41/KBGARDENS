@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -76,6 +77,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -267,10 +269,7 @@ fun InvestScreen(
         topBar = {
             TopAppBar(
                 title = { Text(kbString(R.string.invest_title)) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                colors = kbTopBarColors()
             )
         },
         floatingActionButton = {
@@ -1690,8 +1689,12 @@ private fun MasterPlanFullscreenDialog(
     bitmap: Bitmap,
     onDismiss: () -> Unit
 ) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    val camera = rememberKbMapCameraState(
+        initialScale = 1f,
+        minScale = 1f,
+        maxScale = 5f,
+        freePanAtBaseScale = true
+    )
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1699,56 +1702,40 @@ private fun MasterPlanFullscreenDialog(
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = com.kbgardens.ui.theme.KbObsidianCanvas,
             floatingActionButton = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SmallFloatingActionButton(
-                        onClick = { scale = (scale * 1.4f).coerceAtMost(5f) }
+                        onClick = { camera.zoomBy(1.4f) }
                     ) {
                         Icon(imageVector = Icons.Default.Add, contentDescription = "Zoom in")
                     }
                     SmallFloatingActionButton(
-                        onClick = {
-                            scale = (scale / 1.4f).coerceAtLeast(1f)
-                            if (scale <= 1.05f) {
-                                scale = 1f
-                                offset = Offset.Zero
-                            }
-                        }
+                        onClick = { camera.zoomBy(1f / 1.4f) }
                     ) {
                         Icon(imageVector = Icons.Default.Remove, contentDescription = "Zoom out")
                     }
                     SmallFloatingActionButton(
-                        onClick = {
-                            scale = 1f
-                            offset = Offset.Zero
-                        }
+                        onClick = { camera.reset() }
                     ) {
                         Icon(imageVector = Icons.Default.CenterFocusStrong, contentDescription = "Reset zoom")
                     }
                 }
             }
         ) { innerPadding ->
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            val newScale = (scale * zoom).coerceIn(1f, 5f)
-                            scale = newScale
-                            offset = if (newScale > 1.02f) {
-                                Offset(
-                                    x = (offset.x + pan.x).coerceIn(-1200f, 1200f),
-                                    y = (offset.y + pan.y).coerceIn(-1600f, 1600f)
-                                )
-                            } else {
-                                Offset.Zero
-                            }
-                        }
-                    }
+                    .background(com.kbgardens.ui.theme.KbObsidianCanvas)
+                    .kbSmoothMapGestures(camera = camera, doubleTapScale = 2.5f)
             ) {
+                val vw = constraints.maxWidth.toFloat()
+                val vh = constraints.maxHeight.toFloat()
+                LaunchedEffect(vw, vh) {
+                    camera.updateViewport(vw, vh, vw, vh)
+                }
+
                 Image(
                     bitmap = bitmap.asImageBitmap(),
                     contentDescription = kbString(R.string.master_plan_title),
@@ -1756,10 +1743,10 @@ private fun MasterPlanFullscreenDialog(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offset.x
-                            translationY = offset.y
+                            scaleX = camera.scale.value
+                            scaleY = camera.scale.value
+                            translationX = camera.offsetX.value
+                            translationY = camera.offsetY.value
                         }
                 )
 
@@ -1782,8 +1769,11 @@ private fun MasterPlanFullscreenDialog(
                                 text = kbString(R.string.master_plan_title),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
                             )
+                            val zoomPct by remember {
+                                derivedStateOf { (camera.scale.value * 100).toInt() }
+                            }
                             Text(
-                                text = "Pinch or drag to inspect plots • ${(scale * 100).toInt()}%",
+                                text = "Pinch or drag to inspect plots • $zoomPct%",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

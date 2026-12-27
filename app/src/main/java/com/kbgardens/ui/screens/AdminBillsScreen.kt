@@ -199,8 +199,8 @@ fun AdminBillsScreen(
                     Surface(
                         onClick = billsViewModel::openBulkCreateDialog,
                         shape = RoundedCornerShape(50),
-                        color = Color.White.copy(alpha = 0.16f),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                        color = kbTopBarPillColor(),
+                        border = BorderStroke(1.dp, kbTopBarPillBorderColor()),
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
                         Row(
@@ -211,22 +211,18 @@ fun AdminBillsScreen(
                             Icon(
                                 imageVector = Icons.Default.DynamicFeed,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = kbTopBarContentColor(),
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "Bulk Create",
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onPrimary
+                                color = kbTopBarContentColor()
                             )
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                colors = kbTopBarColors()
             )
         },
         floatingActionButton = {

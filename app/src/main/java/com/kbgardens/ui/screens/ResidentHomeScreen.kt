@@ -157,11 +157,7 @@ fun ResidentHomeScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                colors = kbTopBarColors()
             )
         },
         floatingActionButton = {
@@ -232,10 +228,10 @@ fun ResidentHomeScreen(
             Surface(
                 onClick = onOpenAiAssistant,
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
+                color = kbGlassContainerColor(0.92f),
                 tonalElevation = 2.dp,
-                shadowElevation = 2.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                shadowElevation = 3.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .kbMagnetic(maxPullDp = 5.dp)

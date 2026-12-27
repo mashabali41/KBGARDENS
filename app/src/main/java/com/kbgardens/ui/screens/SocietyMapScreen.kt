@@ -78,8 +78,8 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -112,6 +112,7 @@ import com.kbgardens.ui.settings.kbString
 import com.kbgardens.ui.theme.KbDeepGreen
 import com.kbgardens.ui.theme.KbGold
 import com.kbgardens.ui.theme.KbLeafGreen
+import com.kbgardens.ui.theme.KbObsidianCanvas
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -131,8 +132,12 @@ fun SocietyMapScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var lastSnackbarError by remember { mutableStateOf(false) }
 
-    var zoomScale by remember { mutableFloatStateOf(1f) }
-    var panOffset by remember { mutableStateOf(Offset.Zero) }
+    val camera = rememberKbMapCameraState(
+        initialScale = 1f,
+        minScale = 1f,
+        maxScale = 4.5f,
+        freePanAtBaseScale = true
+    )
 
     LaunchedEffect(currentUser?.uid, currentUser?.role, currentUser?.plotId) {
         mapViewModel.observePlotsForUser(currentUser)
@@ -216,26 +221,34 @@ fun SocietyMapScreen(
                 },
                 actions = {
                     if (uiState.isAdmin) {
-                        TextButton(onClick = mapViewModel::openManagePlotsSheet) {
-                            Icon(
-                                imageVector = Icons.Default.EditLocationAlt,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "For-Sale Plots",
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
+                        Surface(
+                            onClick = mapViewModel::openManagePlotsSheet,
+                            shape = RoundedCornerShape(50),
+                            color = kbTopBarPillColor(),
+                            border = BorderStroke(1.dp, kbTopBarPillBorderColor()),
+                            modifier = Modifier.padding(end = 8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.EditLocationAlt,
+                                    contentDescription = null,
+                                    tint = kbTopBarContentColor(),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "For-Sale Plots",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = kbTopBarContentColor()
+                                )
+                            }
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
-                )
+                colors = kbTopBarColors()
             )
         },
         snackbarHost = {
@@ -376,38 +389,8 @@ fun SocietyMapScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onDoubleTap = {
-                                        if (zoomScale > 1.2f) {
-                                            zoomScale = 1f
-                                            panOffset = Offset.Zero
-                                        } else {
-                                            zoomScale = 2.5f
-                                        }
-                                    }
-                                )
-                            }
-                            .pointerInput(imageAspect) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    val nextScale = (zoomScale * zoom).coerceIn(1f, 4.5f)
-                                    val viewportW = size.width.toFloat()
-                                    val viewportH = size.height.toFloat()
-                                    val maxPanX = (viewportW * (nextScale - 1f) / 2f) + viewportW * 0.15f
-                                    val maxPanY = (viewportH * (nextScale - 1f) / 2f) + viewportH * 0.15f
-                                    val candidate = if (nextScale <= 1.01f) {
-                                        Offset.Zero
-                                    } else {
-                                        Offset(
-                                            x = (panOffset.x + pan.x).coerceIn(-maxPanX, maxPanX),
-                                            y = (panOffset.y + pan.y).coerceIn(-maxPanY, maxPanY)
-                                        )
-                                    }
-                                    zoomScale = nextScale
-                                    panOffset = candidate
-                                }
-                            },
+                            .background(KbObsidianCanvas)
+                            .kbSmoothMapGestures(camera = camera, doubleTapScale = 2.5f),
                         contentAlignment = Alignment.Center
                     ) {
                         val density = LocalDensity.current
@@ -421,15 +404,20 @@ fun SocietyMapScreen(
                         val fittedWDp = with(density) { fittedW.toDp() }
                         val fittedHDp = with(density) { fittedH.toDp() }
 
-                        // Map image + synchronized marker layer
+                        LaunchedEffect(viewportW, viewportH, fittedW, fittedH) {
+                            camera.updateViewport(viewportW, viewportH, fittedW, fittedH)
+                        }
+
+                        // Map image + synchronized marker layer (zero recomposition during pan/zoom)
                         Box(
                             modifier = Modifier
                                 .size(fittedWDp, fittedHDp)
                                 .graphicsLayer {
-                                    scaleX = zoomScale
-                                    scaleY = zoomScale
-                                    translationX = panOffset.x
-                                    translationY = panOffset.y
+                                    scaleX = camera.scale.value
+                                    scaleY = camera.scale.value
+                                    translationX = camera.offsetX.value
+                                    translationY = camera.offsetY.value
+                                    transformOrigin = TransformOrigin.Center
                                 }
                         ) {
                             Image(
@@ -439,7 +427,9 @@ fun SocietyMapScreen(
                                 modifier = Modifier.matchParentSize()
                             )
 
-                            val inversePinScale = (1f / sqrt(zoomScale)).coerceIn(0.45f, 1f)
+                            val scaleProvider = remember(camera) {
+                                { (1f / sqrt(camera.scale.value)).coerceIn(0.45f, 1f) }
+                            }
 
                             // Plot markers
                             visiblePlots.forEach { plot ->
@@ -456,7 +446,7 @@ fun SocietyMapScreen(
                                     plot = plot,
                                     isForSale = isForSale,
                                     isOwnPlot = isOwn,
-                                    pinScale = inversePinScale,
+                                    scaleProvider = scaleProvider,
                                     modifier = Modifier.offset { IntOffset(offsetX, offsetY) },
                                     onClick = { mapViewModel.selectPlot(plot) }
                                 )
@@ -471,7 +461,7 @@ fun SocietyMapScreen(
 
                                     AmenityMapMarker(
                                         amenity = amenity,
-                                        pinScale = inversePinScale,
+                                        scaleProvider = scaleProvider,
                                         modifier = Modifier.offset { IntOffset(offsetX, offsetY) },
                                         onClick = { mapViewModel.selectAmenity(amenity) }
                                     )
@@ -505,6 +495,17 @@ fun SocietyMapScreen(
                             }
                         }
 
+                        val showReset by remember {
+                            derivedStateOf {
+                                camera.scale.value > 1.05f ||
+                                    kotlin.math.abs(camera.offsetX.value) > 2f ||
+                                    kotlin.math.abs(camera.offsetY.value) > 2f
+                            }
+                        }
+                        val zoomPercent by remember {
+                            derivedStateOf { (camera.scale.value * 100f).roundToInt() }
+                        }
+
                         // Unified zoom pill toolbar overlay
                         Surface(
                             modifier = Modifier
@@ -523,9 +524,7 @@ fun SocietyMapScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 IconButton(
-                                    onClick = {
-                                        zoomScale = (zoomScale * 1.4f).coerceIn(1f, 4.5f)
-                                    },
+                                    onClick = { camera.zoomBy(1.4f) },
                                     modifier = Modifier
                                         .size(42.dp)
                                         .kbMagnetic(maxPullDp = 3.dp)
@@ -542,11 +541,7 @@ fun SocietyMapScreen(
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                                 )
                                 IconButton(
-                                    onClick = {
-                                        val next = (zoomScale / 1.4f).coerceIn(1f, 4.5f)
-                                        zoomScale = next
-                                        if (next <= 1.01f) panOffset = Offset.Zero
-                                    },
+                                    onClick = { camera.zoomBy(1f / 1.4f) },
                                     modifier = Modifier
                                         .size(42.dp)
                                         .kbMagnetic(maxPullDp = 3.dp)
@@ -558,16 +553,13 @@ fun SocietyMapScreen(
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
-                                if (zoomScale > 1.05f || panOffset != Offset.Zero) {
+                                if (showReset) {
                                     HorizontalDivider(
                                         modifier = Modifier.width(24.dp),
                                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                                     )
                                     IconButton(
-                                        onClick = {
-                                            zoomScale = 1f
-                                            panOffset = Offset.Zero
-                                        },
+                                        onClick = { camera.reset() },
                                         modifier = Modifier
                                             .size(42.dp)
                                             .kbMagnetic(maxPullDp = 3.dp)
@@ -596,7 +588,7 @@ fun SocietyMapScreen(
                                 .padding(14.dp)
                         ) {
                             Text(
-                                text = "Pinch or double-tap to zoom (${(zoomScale * 100).roundToInt()}%)",
+                                text = "Pinch or double-tap to zoom ($zoomPercent%)",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -612,7 +604,7 @@ fun SocietyMapScreen(
 @Composable
 private fun AmenityMapMarker(
     amenity: AmenityMarker,
-    pinScale: Float,
+    scaleProvider: () -> Float,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -634,8 +626,9 @@ private fun AmenityMapMarker(
             modifier = Modifier
                 .size(32.dp)
                 .graphicsLayer {
-                    scaleX = pinScale
-                    scaleY = pinScale
+                    val s = scaleProvider()
+                    scaleX = s
+                    scaleY = s
                     transformOrigin = TransformOrigin.Center
                 }
         ) {
@@ -655,7 +648,7 @@ private fun PlotMapMarker(
     plot: Plot,
     isForSale: Boolean,
     isOwnPlot: Boolean,
-    pinScale: Float,
+    scaleProvider: () -> Float,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -687,8 +680,9 @@ private fun PlotMapMarker(
             modifier = Modifier
                 .size(28.dp)
                 .graphicsLayer {
-                    scaleX = pinScale
-                    scaleY = pinScale
+                    val s = scaleProvider()
+                    scaleX = s
+                    scaleY = s
                     transformOrigin = TransformOrigin.Center
                 }
         ) {

@@ -34,22 +34,24 @@ private val LightColorScheme = lightColorScheme(
     outline = LightOutline,
     outlineVariant = LightOutlineVariant,
     error = LightError,
-    onError = LightOnError
+    onError = LightOnError,
+    errorContainer = LightErrorContainer,
+    onErrorContainer = LightOnErrorContainer
 )
 
 private val DarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
     onPrimary = DarkOnPrimary,
-    primaryContainer = KbDeepGreen,
-    onPrimaryContainer = KbCream,
+    primaryContainer = DarkPrimaryContainer,
+    onPrimaryContainer = DarkOnPrimaryContainer,
     secondary = DarkSecondary,
     onSecondary = DarkOnSecondary,
     secondaryContainer = DarkSecondaryContainer,
     onSecondaryContainer = DarkOnSecondaryContainer,
-    tertiary = KbGold,
+    tertiary = KbGoldBright,
     onTertiary = DarkOnTertiary,
     tertiaryContainer = DarkTertiaryContainer,
-    onTertiaryContainer = KbCream,
+    onTertiaryContainer = DarkOnTertiaryContainer,
     background = DarkBackground,
     onBackground = DarkOnBackground,
     surface = DarkSurface,
@@ -64,12 +66,14 @@ private val DarkColorScheme = darkColorScheme(
     outline = DarkOutline,
     outlineVariant = DarkOutlineVariant,
     error = DarkError,
-    onError = DarkOnError
+    onError = DarkOnError,
+    errorContainer = DarkErrorContainer,
+    onErrorContainer = DarkOnErrorContainer
 )
 
 /**
- * Root Material 3 theme for KB Gardens using the society's deep green, leaf green,
- * gold, and cream palette across light and dark modes.
+ * Root Material 3 theme for KB Gardens using high-contrast deep emerald,
+ * forest obsidian spatial glass, gold, and crisp botanical palettes across light and dark modes.
  */
 @Composable
 fun KbGardensTheme(
