@@ -80,6 +80,7 @@ test("StripeGateway.createCheckoutSession sends PKR minor-unit Checkout request 
 
   const form = new URLSearchParams(capturedOptions.body);
   assert.equal(form.get("mode"), "payment");
+  assert.equal(form.has("payment_method_types[0]"), false);
   assert.equal(form.get("client_reference_id"), "pay_1234567890");
   assert.equal(form.get("customer_email"), "resident@kbgardens.pk");
   assert.equal(form.get("line_items[0][price_data][currency]"), "pkr");

@@ -100,7 +100,6 @@ class StripeGateway extends PaymentGateway {
     if (params.residentEmail && String(params.residentEmail).trim()) {
       form.set("customer_email", String(params.residentEmail).trim());
     }
-    form.set("payment_method_types[0]", "card");
     form.set("line_items[0][quantity]", "1");
     form.set("line_items[0][price_data][currency]", "pkr");
     form.set("line_items[0][price_data][unit_amount]", String(amountPaisa));
