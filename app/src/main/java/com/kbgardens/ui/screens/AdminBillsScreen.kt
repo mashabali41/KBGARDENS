@@ -270,7 +270,7 @@ fun AdminBillsScreen(
             )
 
             Text(
-                text = "${uiState.filteredBills.size} bills shown • ${kbString(R.string.swipe_hint_admin)}",
+                text = "${uiState.filteredBills.size} bills shown",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)

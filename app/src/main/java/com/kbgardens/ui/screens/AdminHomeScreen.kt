@@ -2016,13 +2016,15 @@ private fun AdminUtilityActionsCard(
             color = MaterialTheme.colorScheme.onSurface
         )
         Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = plotSeedStatus
-                ?: "Manage society payment accounts, notices, or verify St#1–St#11 master plots.",
-            style = MaterialTheme.typography.bodySmall,
-            color = kbMutedLabelColor()
-        )
-        Spacer(modifier = Modifier.height(10.dp))
+        if (!plotSeedStatus.isNullOrBlank()) {
+            Text(
+                text = plotSeedStatus,
+                style = MaterialTheme.typography.bodySmall,
+                color = kbMutedLabelColor()
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+        Spacer(modifier = Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)

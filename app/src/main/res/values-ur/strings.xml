@@ -62,8 +62,6 @@
     <string name="pay_now">ابھی ادا کریں</string>
     <string name="resubmit">دوبارہ جمع کریں</string>
     <string name="pdf_receipt">پی ڈی ایف رسید</string>
-    <string name="swipe_hint_resident">ادائیگی کے لیے دائیں سوائپ کریں، تفصیلات کے لیے بائیں</string>
-    <string name="swipe_hint_admin">ترمیم کے لیے دائیں سوائپ کریں، حذف کرنے کے لیے بائیں</string>
 
     <!-- Payment Success -->
     <string name="payment_submitted_title">ادائیگی جمع ہو گئی!</string>
@@ -88,16 +86,12 @@
     <string name="purpose_rent">کرایہ</string>
     <string name="purpose_resale">فروخت</string>
     <string name="plots_for_sale_tab">فروخت کے پلاٹس</string>
-    <string name="not_financial_advice_title">مالی مشورہ نہیں ہے</string>
-    <string name="not_financial_advice_body">یہاں صرف ایڈمن کی درج کردہ قیمتیں، اقساط کی شرائط اور تفصیلات دکھائی جاتی ہیں۔ یہ مالی مشورہ نہیں ہے۔</string>
     <string name="investment_planner_title">سرمایہ کاری پلان سوالنامہ</string>
-    <string name="investment_planner_subtitle">اپنا بجٹ، مقصد اور مدت (سالوں میں) درج کریں تاکہ موزوں فہرستیں دیکھی جا سکیں۔</string>
     <string name="ai_assistant_title">کے بی گارڈنز اے آئی اسسٹنٹ</string>
     <string name="ai_assistant_subtitle">اپنے بلوں، ادائیگیوں، شکایات یا سوسائٹی کے سوالات کی مرحلہ وار رہنمائی اردو یا انگریزی میں پوچھیں۔</string>
     <string name="ai_input_hint">اردو یا انگریزی میں رہنمائی پوچھیں…</string>
     <string name="ai_send">بھیجیں</string>
     <string name="ai_clear_chat">چیٹ صاف کریں</string>
-    <string name="ai_privacy_notice">پرائیویٹ اور محفوظ: صرف آپ کے اپنے پلاٹ کے بل، ادائیگیاں، شکایات اور سوسائٹی معلومات تک محدود۔</string>
     <string name="ai_guided_priorities">فوری رہنمائی</string>
     <string name="ai_ask_guide">گائیڈ سے پوچھیں</string>
     <string name="ai_take_live_photo">لائیو تصویر لیں</string>

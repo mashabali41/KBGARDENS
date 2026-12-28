@@ -221,12 +221,6 @@ fun ResidentBillsScreen(
                                         }
                                     }
                                 }
-                                Text(
-                                    text = kbString(R.string.swipe_hint_resident),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                                )
                                 LazyColumn(
                                     modifier = Modifier
                                         .fillMaxSize()

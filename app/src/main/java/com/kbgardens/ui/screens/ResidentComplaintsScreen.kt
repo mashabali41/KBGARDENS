@@ -874,11 +874,6 @@ private fun VisionServerUrlDialog(
         title = { Text("YOLO Vision API Server") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Set the FastAPI YOLO11 backend base URL. Use http://10.0.2.2:8000 on Emulator, http://<PC-WiFi-IP>:8000 on a physical phone, an HTTPS server URL, or leave blank to use built-in Gemini AI Vision.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 OutlinedTextField(
                     value = urlInput,
                     onValueChange = {

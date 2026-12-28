@@ -138,7 +138,6 @@ class UxPreferencesAndInvestTest {
             "nav_map",
             "nav_invest",
             "payment_submitted_title",
-            "not_financial_advice_title",
             "investment_planner_title"
         ).forEach { key ->
             assertTrue("Missing $key in values/strings.xml", enStrings.contains("name=\"$key\""))

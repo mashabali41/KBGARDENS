@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassTop
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -421,7 +420,7 @@ fun PayBillScreen(
                 ) {
                     "Scanned/entered amount differs from bill total (${BillFormatters.formatPkr(bill.amountPkr)})."
                 } else {
-                    "Pre-filled from receipt scan when available (bill due: ${BillFormatters.formatPkr(bill.amountPkr)})."
+                    null
                 }
 
                 OutlinedTextField(
@@ -429,7 +428,7 @@ fun PayBillScreen(
                     onValueChange = residentPaymentsViewModel::onAmountChanged,
                     label = { Text("Paid Amount (PKR)") },
                     placeholder = { Text("Auto-filled by receipt OCR or enter amount") },
-                    supportingText = { Text(amountMismatchHint) },
+                    supportingText = amountMismatchHint?.let { { Text(it) } },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     enabled = !paymentsUiState.isSubmitting,
@@ -698,29 +697,6 @@ private fun OnlineGatewayTabContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "After completing Stripe Checkout, return to this screen—your payment status checks automatically and updates your receipt to PAID, or tap Check Payment Status below. Manual bank/Raast/wallet uploads are available in the Manual Receipt tab.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                    }
-                }
             }
         }
 
@@ -811,11 +787,6 @@ private fun OnlineGatewayTabContent(
                                 }
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        Text(
-                            text = "Complete payment in the checkout tab. As soon as you return to the app, status is checked automatically and your bill marks PAID.",
-                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onTertiaryContainer
                         )
                     }

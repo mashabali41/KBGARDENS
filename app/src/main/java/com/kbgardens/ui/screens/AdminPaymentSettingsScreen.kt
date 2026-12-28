@@ -128,12 +128,6 @@ fun AdminPaymentSettingsScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = "Configure the society's Bank, Raast, and Mobile Wallet accounts. Residents see these details when tapping \"Pay Now\" on any unpaid bill.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
             if (uiState.lastUpdatedAt > 0L) {
                 Text(
                     text = "Last updated: ${PaymentFormatters.formatDateTimeLocal(uiState.lastUpdatedAt)}",
@@ -337,11 +331,6 @@ fun AdminPaymentSettingsScreen(
                     SettingsSectionHeader(
                         icon = Icons.Default.CreditCard,
                         title = "Online Gateway Server (Stripe / Spark Mode)"
-                    )
-                    Text(
-                        text = "Optional: If using the free Firebase Spark plan without Cloud Functions, paste the HTTPS URL of your hosted Stripe gateway server (e.g. Render/Railway). Leave blank to use Firebase Cloud Functions.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = form.gatewayServerUrl,

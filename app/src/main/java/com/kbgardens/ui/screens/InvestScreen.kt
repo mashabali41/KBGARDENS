@@ -40,7 +40,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Remove
@@ -125,8 +124,8 @@ import com.kbgardens.ui.theme.KbGold
  * Investment Plan screen:
  * - Admin: full CRUD on listings (plot, size, price, Residential/Commercial, installment terms, status)
  *   plus incoming resident inquiry management.
- * - Resident: budget/goal/timeline questionnaire, plain-language Kotlin recommender (no invented returns),
- *   visible "Not financial advice" notice, and listing inquiry submission.
+ * - Resident: budget/goal/timeline questionnaire, plain-language Kotlin recommender,
+ *   and listing inquiry submission.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -336,11 +335,6 @@ fun InvestScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                // Always-visible "Not financial advice" notice
-                                item(key = "not_financial_advice") {
-                                    NotFinancialAdviceBanner()
-                                }
-
                                 // Official KB Gardens Master Plan Map preview & zoomable dialog
                                 item(key = "master_plan_map") {
                                     MasterPlanPreviewCard(
@@ -532,40 +526,6 @@ fun InvestScreen(
 }
 
 @Composable
-private fun NotFinancialAdviceBanner() {
-    Surface(
-        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Default.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.size(20.dp)
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = kbString(R.string.not_financial_advice_title),
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                )
-                Text(
-                    text = kbString(R.string.not_financial_advice_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun InvestmentQuestionnaireCard(
     questionnaire: QuestionnaireFormState,
     isExpanded: Boolean,
@@ -637,12 +597,6 @@ private fun InvestmentQuestionnaireCard(
                     }
                 }
             } else {
-                Text(
-                    text = kbString(R.string.investment_planner_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 OutlinedTextField(
                     value = questionnaire.budgetText,
                     onValueChange = onBudgetChanged,

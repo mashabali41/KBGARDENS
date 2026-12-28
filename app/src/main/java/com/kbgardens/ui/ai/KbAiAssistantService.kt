@@ -405,7 +405,7 @@ object KbAiAssistantService {
             appendLine("2. GROUNDING: Only cite facts, amounts (PKR), account numbers, statuses, timings, and dates present below. Never invent bills, receipts, dates, account numbers, or projected financial returns.")
             appendLine("3. LANGUAGE: Reply in the user's language (Urdu or English). If the user's app language is '${preferredLanguageCode}' and the message is ambiguous, reply in ${if (preferredLanguageCode == AppLanguage.URDU.code) "Urdu" else "English"}.")
             appendLine("4. ACTIONABLE GUIDANCE: Always give clear, step-by-step guidance on what the resident should do next inside the app (which tab/screen to open, what to verify, or safety precautions). Keep responses structured with concise bullets or numbered steps.")
-            appendLine("5. INVEST DISCLAIMER: For property/investment questions, point to the Map and Invest tabs and remind that listings are admin-entered prices only (not financial advice).")
+            appendLine("5. INVEST GUIDANCE: For property/investment questions, point to the Map and Invest tabs using only admin-entered prices and terms.")
             appendLine("6. LIVE PHOTO INSPECTION: When a resident captures a live photo (utility meter, paper bill, transfer receipt, notice, or maintenance/safety issue), describe clearly what is visible, highlight any legible amounts/dates/safety risks without guessing blurry text, and recommend the next in-app step (Pay Bill, Payment History, or Submit Complaint).")
             appendLine()
             appendLine("=== APP NAVIGATION & WORKFLOW GUIDE ===")
@@ -1023,7 +1023,7 @@ object KbAiAssistantService {
                     append("\n\nSpike Guidance: $utilityLabel is ${alert.percentAboveAverage.toInt()}% above your 3-month average (${BillFormatters.formatPkr(alert.baselineAveragePkr)}). Check for leaks or meter errors; if something looks wrong, submit a complaint with a meter photo.")
                 }
                 if (hasRejected) {
-                    append("\nNote: A prior manual payment was rejected — tap Resubmit on that bill to upload a clearer receipt and exact Transaction ID.")
+                    append("\nA prior manual payment was rejected — tap Resubmit on that bill to upload a clearer receipt and exact Transaction ID.")
                 } else if (unpaid.isNotEmpty()) {
                     append("\n\nNext step: Tap the Pay button below to pay online or upload a manual transfer receipt.")
                 }
@@ -1136,14 +1136,12 @@ object KbAiAssistantService {
             append("فروخت کے لیے دستیاب پلاٹس اور سرمایہ کاری کی رہنمائی:")
             append("\n1. Map ٹیب میں St#1 تا St#11 پر فروخت کے لیے دستیاب پلاٹس نمایاں دیکھے جا سکتے ہیں۔")
             append("\n2. Invest ٹیب میں اپنا بجٹ، مقصد (رہائش، کرایہ، یا فروخت) اور مدت درج کر کے ایڈمن کی درج کردہ فہرستیں فلٹر کریں اور استفسار (Inquiry) بھیجیں۔")
-            append("\nنوٹ: ایپ میں دکھائی گئی قیمتیں صرف ایڈمن کی درج کردہ تفصیلات ہیں اور یہ مالی مشورہ نہیں ہے۔")
         }
     } else {
         buildString {
             append("How to explore plots & listings in KB Gardens:")
             append("\n1. Open the Map tab to inspect highlighted Available-for-Sale plots across St#1–St#11.")
             append("\n2. Open the Invest tab and use the Questionnaire (budget, goal: Live / Rent / Resale, and timeline) to rank admin-entered listings and send a direct inquiry.")
-            append("\nNote: Only admin-entered prices and terms are displayed; the app does not imply projected returns or provide financial advice.")
         }
     }
 

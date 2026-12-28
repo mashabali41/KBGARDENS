@@ -64,7 +64,7 @@ def seed_database(db: Any) -> Dict[str, Any]:
     # 1. Seed 44 Plots from app/src/main/assets/seed_plots.json
     plots_path = ASSETS_DIR / "seed_plots.json"
     if db.plots.count_documents({}) == 0 and plots_path.exists():
-        raw_plots = json.loads(plots_path.read_text(encoding="utf-8"))
+        raw_plots = json.loads(plots_path.read_text(encoding="utf-8-sig"))
         for p in raw_plots:
             doc = {
                 "id": p["id"],
@@ -86,12 +86,12 @@ def seed_database(db: Any) -> Dict[str, Any]:
     # 2. Seed appConfig: mapMarkers, societyFaq, paymentSettings, bootstrap
     markers_path = ASSETS_DIR / "society_map_markers.json"
     if not db.appConfig.find_one({"key": "mapMarkers"}) and markers_path.exists():
-        markers_data = json.loads(markers_path.read_text(encoding="utf-8"))
+        markers_data = json.loads(markers_path.read_text(encoding="utf-8-sig"))
         db.appConfig.insert_one({"key": "mapMarkers", **markers_data})
 
     faq_path = ASSETS_DIR / "society_faq.json"
     if not db.appConfig.find_one({"key": "societyFaq"}) and faq_path.exists():
-        faq_data = json.loads(faq_path.read_text(encoding="utf-8"))
+        faq_data = json.loads(faq_path.read_text(encoding="utf-8-sig"))
         db.appConfig.insert_one({"key": "societyFaq", **faq_data})
 
     if not db.appConfig.find_one({"key": "paymentSettings"}):

@@ -62,8 +62,6 @@
     <string name="pay_now">Pay Now</string>
     <string name="resubmit">Resubmit</string>
     <string name="pdf_receipt">PDF Receipt</string>
-    <string name="swipe_hint_resident">Swipe right to pay, swipe left for details</string>
-    <string name="swipe_hint_admin">Swipe right to edit, swipe left to delete</string>
 
     <!-- Payment Success -->
     <string name="payment_submitted_title">Payment Submitted!</string>
@@ -88,16 +86,12 @@
     <string name="purpose_rent">Rent</string>
     <string name="purpose_resale">Resale</string>
     <string name="plots_for_sale_tab">For Sale Plots</string>
-    <string name="not_financial_advice_title">Not Financial Advice</string>
-    <string name="not_financial_advice_body">Only admin-entered prices, installment terms, and property details are shown. No projected returns are implied, and recommendations are not financial advice.</string>
     <string name="investment_planner_title">Investment Plan Questionnaire</string>
-    <string name="investment_planner_subtitle">Enter your budget, goal (Live, Rent, or Resale), and timeline in years to filter and rank matching listings.</string>
     <string name="ai_assistant_title">KB Gardens AI Assistant</string>
     <string name="ai_assistant_subtitle">Ask for step-by-step guidance on bills, payments, complaints, or society FAQs in English or Urdu.</string>
     <string name="ai_input_hint">Ask for guidance in English or Urdu…</string>
     <string name="ai_send">Send</string>
     <string name="ai_clear_chat">Clear chat</string>
-    <string name="ai_privacy_notice">Private &amp; App Check protected: grounded on your plot only.</string>
     <string name="ai_guided_priorities">Guided Priorities</string>
     <string name="ai_ask_guide">Ask Guide</string>
     <string name="ai_take_live_photo">Take live photo</string>
